@@ -18,6 +18,7 @@ package relay
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -26,6 +27,7 @@ import (
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/ferry"
+	rstream "github.com/AFK-in-RL/tsubasa/internal/stream"
 	"github.com/AFK-in-RL/tsubasa/tun"
 
 	"github.com/sagernet/gvisor/pkg/buffer"
@@ -341,7 +343,14 @@ func (t *tunStack) onFlow(r *tcp.ForwarderRequest) {
 		if tunStackDbg {
 			go t.watchFlow(ep, target, stop)
 		}
-		ferry.Join(ferry.StackTCP(&wq, ep), str)
+		// The stream's write failing ends the ferry's write end with it: the
+		// stream is reset, and the kernel's connection hears that instead of
+		// waiting on a send buffer that stands full.
+		var far io.ReadWriteCloser = str
+		if rs, ok := str.(*rstream.Stream); ok {
+			far = resetOnWriteErr{str, rs}
+		}
+		ferry.Join(ferry.StackTCP(&wq, ep), far)
 		close(stop)
 	}()
 }

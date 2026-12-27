@@ -15,8 +15,9 @@ import (
 )
 
 // Stream is one reliable, ordered byte stream of a Conn, both ways. It
-// satisfies net.Conn (only read deadlines are honoured) and has CloseWrite for
-// half-close.
+// satisfies net.Conn (read and write deadlines are honoured, and a write that
+// cannot make progress ends itself after writeStallLimit) and has CloseWrite
+// for half-close.
 type Stream struct {
 	c     *Conn
 	id    uint64
@@ -76,6 +77,9 @@ type Stream struct {
 	err                              error
 	readDeadline                     time.Time
 	deadlineTimer                    *time.Timer
+	writeDeadline                    time.Time
+	writeWaitAt                      time.Time   // when the standing write began waiting for room
+	writeTimer                       *time.Timer // wakes a standing write at the latest
 
 	dgIn [][]byte // datagrams arrived and unread (datagram.go)
 }
@@ -98,6 +102,14 @@ func (s *Stream) Addr() string {
 // ID is the stream's number within its connection.
 func (s *Stream) ID() uint64 { return s.id }
 
+// writeStallLimit bounds a Write that cannot make progress: with the send
+// buffer full and nothing taking bytes out of it for this long -- the window
+// not renewing, the peer or the path stalled -- the write fails with
+// os.ErrDeadlineExceeded and whoever writes is told, instead of the writer
+// waiting on a broadcast that may never come. A stream whose window renews
+// never stands this long: bytes leave the buffer as the peer takes them.
+var writeStallLimit = 30 * time.Second
+
 // Write queues p, blocking while the stream already holds as much unsent as
 // the send buffer allows.
 func (s *Stream) Write(p []byte) (int, error) {
@@ -106,6 +118,16 @@ func (s *Stream) Write(p []byte) (int, error) {
 	defer s.mu.Unlock()
 	for len(p) > 0 {
 		for s.err == nil && !s.writeClosed && s.sendQ.len() >= s.c.cfg.SendBuffer {
+			now := time.Now()
+			if !s.writeDeadline.IsZero() && !now.Before(s.writeDeadline) {
+				return n, os.ErrDeadlineExceeded
+			}
+			if s.writeWaitAt.IsZero() {
+				s.writeWaitAt = now
+				s.armWriteTimer(writeStallLimit)
+			} else if now.Sub(s.writeWaitAt) >= writeStallLimit {
+				return n, os.ErrDeadlineExceeded
+			}
 			s.cond.Wait()
 		}
 		if s.err != nil {
@@ -123,6 +145,8 @@ func (s *Stream) Write(p []byte) (int, error) {
 		s.c.cfg.Carried.Add(uint64(take))
 		p = p[take:]
 		n += take
+		s.writeWaitAt = time.Time{}
+		s.disarmWriteTimer()
 		if had == 0 {
 			// The loop may be asleep for want of anything to send. With bytes
 			// waiting already it knows it has them, and its timer or what
@@ -131,6 +155,46 @@ func (s *Stream) Write(p []byte) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// armWriteTimer wakes a standing write at the latest: the connection's turns
+// and its timers wake writers while anything moves, and a stream in a dead
+// silence would otherwise wait on a broadcast that never comes. Held weakly:
+// a stream nobody waits on any more is not kept by it.
+func (s *Stream) armWriteTimer(d time.Duration) {
+	if s.writeTimer != nil || d <= 0 {
+		return
+	}
+	if !s.writeDeadline.IsZero() {
+		if until := time.Until(s.writeDeadline); until < d {
+			d = max(until, time.Millisecond)
+		}
+	}
+	w := weak.Make(s)
+	s.writeTimer = time.AfterFunc(d, func() {
+		if s := w.Value(); s != nil {
+			s.mu.Lock()
+			s.writeTimer = nil
+			s.cond.Broadcast()
+			s.mu.Unlock()
+		}
+	})
+}
+
+func (s *Stream) disarmWriteTimer() {
+	if s.writeTimer != nil {
+		s.writeTimer.Stop()
+		s.writeTimer = nil
+	}
+}
+
+// SendStalled reports where the sending stands: next is the offset sent up
+// to, queued how many bytes wait unsent. Bytes queued and next not moving
+// over time is a stream the peer or the path will not take from.
+func (s *Stream) SendStalled() (next uint64, queued int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sendNext, s.sendQ.len()
 }
 
 // Read reads what has arrived in order; io.EOF once the peer's FIN is reached.
@@ -264,11 +328,27 @@ func (s *Stream) SetReadDeadline(t time.Time) error {
 	return nil
 }
 
-// SetDeadline sets the read deadline (writes are not bounded in time).
-func (s *Stream) SetDeadline(t time.Time) error { return s.SetReadDeadline(t) }
+// SetDeadline sets the read and the write deadline.
+func (s *Stream) SetDeadline(t time.Time) error {
+	if err := s.SetReadDeadline(t); err != nil {
+		return err
+	}
+	return s.SetWriteDeadline(t)
+}
 
-// SetWriteDeadline is accepted and ignored.
-func (s *Stream) SetWriteDeadline(time.Time) error { return nil }
+// SetWriteDeadline makes Write give up at t (zero: never): past it a write
+// that waits for room fails with os.ErrDeadlineExceeded, and one already
+// waiting is woken to find so.
+func (s *Stream) SetWriteDeadline(t time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.writeDeadline = t
+	if !t.IsZero() && !s.writeWaitAt.IsZero() {
+		s.disarmWriteTimer()
+		s.armWriteTimer(time.Until(t))
+	}
+	return nil
+}
 
 type streamAddr string
 

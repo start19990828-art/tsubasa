@@ -46,7 +46,19 @@ const (
 	streamKeepalive   = 50 * time.Second // and its client pings it no less often while streams are open (streamBeat)
 
 	resetDialFailed byte = 1
+	resetStalled    byte = 2 // reset code: the stream stood with bytes unsent and the peer would not take from it
 )
+
+// streamStallWatch is how long a stream may stand with bytes waiting to be
+// sent and its send offset not moving before serveStream resets it: the
+// stream's own write limit (stream.writeStallLimit) ends a standing Write in
+// its own time, and this is the second net, for where the write is not the
+// one standing -- the ferry's read end blocked elsewhere, or the failure
+// already behind it and the stream left with its buffer full.
+var streamStallWatch = 60 * time.Second
+
+// streamStallTick is how often the stall watch looks.
+var streamStallTick = 5 * time.Second
 
 // ErrNoStreams says the session cannot carry streams: the server does not take
 // them, or there is no session yet.
@@ -319,12 +331,69 @@ func (s *Server) serveStream(ctx context.Context, str *rstream.Stream, user stri
 	}
 	f := s.openFlow(user, "tcp", str.Addr())
 	defer s.closeFlow(f)
-	var a, b io.ReadWriteCloser = counted{str, f}, conn
+	stopStall := watchStreamStall(str, s.cfg.logf)
+	defer stopStall()
+	var a, b io.ReadWriteCloser = resetOnWriteErr{counted{str, f}, str}, conn
 	if ferryDbg {
 		s.cfg.logf("serveStream probe: joined stream %d to %s", str.ID(), conn.RemoteAddr())
 		a, b = probeSide{"stream", s.cfg.logf, a}, probeSide{"serve", s.cfg.logf, b}
 	}
 	ferry.Join(a, b)
+}
+
+// resetOnWriteErr resets the stream when a write to it fails: the ferry's
+// write end is done with it then, and without the reset the stream would
+// stand with its send buffer full and its peer never told, the far end going
+// on to send what no one takes.
+type resetOnWriteErr struct {
+	io.ReadWriteCloser
+	str *rstream.Stream
+}
+
+func (w resetOnWriteErr) Write(b []byte) (int, error) {
+	n, err := w.ReadWriteCloser.Write(b)
+	if err != nil && err != io.EOF {
+		w.str.Reset(resetStalled)
+	}
+	return n, err
+}
+
+// watchStreamStall resets a stream that has bytes waiting to be sent and has
+// not moved its send offset for streamStallWatch, and says so. A stream quiet
+// in both directions queues nothing and is never touched.
+func watchStreamStall(str *rstream.Stream, logf func(string, ...any)) func() {
+	done := make(chan struct{})
+	go func() {
+		var lastNext uint64
+		var since time.Time
+		tick := time.NewTicker(streamStallTick)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+				next, queued := str.SendStalled()
+				switch {
+				case queued == 0:
+					since = time.Time{}
+				case next == lastNext:
+					if since.IsZero() {
+						since = time.Now()
+					} else if d := time.Since(since); d >= streamStallWatch {
+						logf("serveStream: stream %d stood with %d byte(s) unsent for %v, resetting it", str.ID(), queued, d.Round(time.Second))
+						str.Reset(resetStalled)
+						return
+					}
+				default:
+					since = time.Time{}
+				}
+				lastNext = next
+			}
+		}
+	}()
+	var once sync.Once
+	return func() { once.Do(func() { close(done) }) }
 }
 
 // ferryDbg turns on a slow look at where serveStream's ferry stands: which of
