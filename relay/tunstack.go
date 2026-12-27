@@ -288,6 +288,7 @@ func (t *tunStack) onFlow(r *tcp.ForwarderRequest) {
 			var err error
 			str, err = t.open(target)
 			if err != nil {
+				t.logf("tsubasa-tun: stream to %s failed: %s, the kernel's connection ends here", target, err)
 				ep.Close() // the kernel's connection ends here: it hears the reset
 				return
 			}
