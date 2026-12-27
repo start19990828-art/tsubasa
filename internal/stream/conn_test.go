@@ -776,8 +776,8 @@ func TestDatalessPacketsAreFillers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.sendQ.push(randomBytes(4000)) // as Write leaves it
-	c.queueWindowUpdates(now)       // as a turn of the loop begins
+	s.sendQ.push(randomBytes(4000))         // as Write leaves it
+	c.queueWindowUpdates(now, []*Stream{s}) // as a turn of the loop begins
 	if sent, _ := sendNext(c, now, 1200); !sent {
 		t.Fatal("the data did not go")
 	}
@@ -942,7 +942,7 @@ func TestWhatComesAfterTheCloseIsGivenBack(t *testing.T) {
 	s := c.peerStream(1)
 	_ = s.Close()
 	c.onStreamData(s, 0, make([]byte, 1200), true)
-	if c.queueWindowUpdates(time.Now()); c.connRecvd != 1200 || c.connConsumed != 1200 {
+	if c.queueWindowUpdates(time.Now(), []*Stream{s}); c.connRecvd != 1200 || c.connConsumed != 1200 {
 		t.Errorf("1200 bytes came after the close: %d counted, %d given back", c.connRecvd, c.connConsumed)
 	}
 }

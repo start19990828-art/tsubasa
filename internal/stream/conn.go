@@ -1050,7 +1050,6 @@ func (c *Conn) run() {
 		c.look()
 		c.onTimers(now)
 		c.sendAll(now)
-		c.reap()
 		c.publish()
 		if c.idles() && now.Sub(c.lastRecv) >= restAfter {
 			if c.rest(); next == len(in) {
@@ -1788,7 +1787,19 @@ func (c *Conn) wantSend() bool {
 }
 
 func (c *Conn) sendAll(now time.Time) {
-	c.queueWindowUpdates(now)
+	c.mu.Lock()
+	ss := make([]*Stream, 0, len(c.streams))
+	for _, s := range c.streams {
+		ss = append(ss, s)
+	}
+	c.mu.Unlock()
+	candidates := c.queueWindowUpdates(now, ss)
+	c.sendQueued(now)
+	c.reap(candidates)
+}
+
+// sendQueued finishes the send, including the deferred flush and writer wakeups, before reap.
+func (c *Conn) sendQueued(now time.Time) {
 	c.queueAckFrequency()
 	defer func() {
 		c.flush(now, false)
@@ -2271,7 +2282,7 @@ func (c *Conn) sendFailed(now time.Time, n int, err error) {
 // waits behind no download, and downloads go evenly. Lately is halved for each
 // round trip gone by: with all it ever sent counted, a connection that has
 // brought pages for an hour would wait for a new download to come level.
-func (c *Conn) queueWindowUpdates(now time.Time) {
+func (c *Conn) queueWindowUpdates(now time.Time, ss []*Stream) []*Stream {
 	c.backlog, c.busiest, c.long = 0, 0, false
 	rtt := c.rtt()
 	renew := max(c.free()/creditStep, 1) // by the last turn's count of what was read: no more than now
@@ -2280,12 +2291,8 @@ func (c *Conn) queueWindowUpdates(now time.Time) {
 		c.halvedAt = now
 	}
 	c.ready = c.ready[:0]
-	c.mu.Lock()
-	ss := make([]*Stream, 0, len(c.streams))
-	for _, s := range c.streams {
-		ss = append(ss, s)
-	}
-	c.mu.Unlock()
+	// Reuse the snapshot for reap, overwriting only entries already visited.
+	candidates := ss[:0]
 	var consumed uint64
 	var resets []*Stream
 	for _, s := range ss {
@@ -2295,6 +2302,11 @@ func (c *Conn) queueWindowUpdates(now time.Time) {
 		}
 		if s.wantReset && !s.resetSent {
 			resets = append(resets, s)
+		}
+		// Only the connection loop can receive a FIN or reset or their acks.
+		// A reader can still drain the stream before reap checks finished.
+		if s.resetRecv || s.resetAcked || (s.finRecv && s.finAcked) {
+			candidates = append(candidates, s)
 		}
 		consumed += s.consumedTotal()
 		if !s.resetSent && !s.resetRecv {
@@ -2332,6 +2344,7 @@ func (c *Conn) queueWindowUpdates(now time.Time) {
 		c.connRecvMax = next
 		c.ctrl = append(c.ctrl, ctrlFrame{typ: fMaxData, id: 0, max: c.connRecvMax})
 	}
+	return candidates
 }
 
 // free is what unread bytes leave of the connection's window.
@@ -2519,11 +2532,13 @@ func (c *Conn) resetStream(s *Stream, code byte) {
 	s.fail(ErrReset)
 }
 
-// reap forgets streams that are finished both ways.
-func (c *Conn) reap() {
+// reap forgets streams that are finished both ways. Even with no candidates,
+// old entries in forgotten may need to expire.
+func (c *Conn) reap(candidates []*Stream) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for id, s := range c.streams {
+	for _, s := range candidates {
+		id := s.id
 		s.mu.Lock()
 		done := s.finished()
 		consumed, high := s.consumedTotal(), s.recvHigh
