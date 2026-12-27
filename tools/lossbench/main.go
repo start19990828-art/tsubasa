@@ -52,10 +52,17 @@ func main() {
 	drain := flag.Duration("drain", 3*time.Second, "how long to keep counting echoes after the last send")
 	verbose := flag.Bool("v", false, "print the ends' FEC adaptation log")
 	harq := flag.Bool("harq", false, "run the third arm with FEC and HARQ")
+	wireMode := flag.Bool("wire", false, "run as a lossy forwarder instead of the bench: listen on -wlisten, forward to -wtarget, drop per direction with the GE chain; the two ends of a tunnel run through it")
+	wlisten := flag.String("wlisten", "127.0.0.1:15301", "the -wire forwarder's listen address; the tunnel client dials this")
+	wtarget := flag.String("wtarget", "127.0.0.1:15300", "the -wire forwarder's target; the tunnel server listens here")
 	flag.Parse()
 	if *size < hdrLen || *rate <= 0 || *run < 1 {
 		fmt.Fprintln(os.Stderr, "lossbench: -size >= 12, -rate > 0, -run >= 1")
 		os.Exit(2)
+	}
+	if *wireMode {
+		runWire(*wlisten, *wtarget, *loss, *run)
+		return
 	}
 
 	fmt.Printf("lossbench: %d datagrams of %d B at %.0f pps over a %.4g%%/%.4g-run burst-loss wire\n",
