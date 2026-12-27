@@ -126,6 +126,9 @@ with any 310 or 312 at the other end; for what is new, upgrade both.
   goes by the time that was measured (found by Aerytgophilis, pull request 59).
 - **A client cannot have a server keep more for it than a connection's window** (found by
   kumuweifengchun-sudo, pull request 41).
+- **Without `CAP_NET_ADMIN` on Linux, as in a container, a client on one core downloads faster**:
+  513 Mbit/s for 309, over 166 ms. The log says where a system gives a socket little room, and
+  [how to have more](docs/setups.md#when-it-is-slow).
 - A client that is given the server's own address in the tunnel is told of in the server's log. After
   the `-peers` file was read again, `-carry-listen` takes its own password and no client's.
 

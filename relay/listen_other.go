@@ -24,6 +24,9 @@ func setUDPBuffers(c *net.UDPConn) {
 	growBuffer(c.SetWriteBuffer)
 }
 
+// readInTime is Linux's: elsewhere a socket has the room.
+func readInTime(*net.UDPConn) {}
+
 // ListenUDP opens a UDP socket on addr. SO_REUSEPORT multi-worker receive is
 // Linux-only, so reusePort is ignored here (the relay runs single-worker).
 func ListenUDP(addr string, _ bool) (*net.UDPConn, error) {

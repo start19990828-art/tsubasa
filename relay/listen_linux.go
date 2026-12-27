@@ -6,7 +6,10 @@ package relay
 
 import (
 	"context"
+	"log"
 	"net"
+	"runtime"
+	"sync"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -63,6 +66,35 @@ func setUDPBuffers(c *net.UDPConn) {
 	}
 	if !forcedW {
 		growBuffer(c.SetWriteBuffer)
+	}
+	if room := roomOf(c); room > 0 && room < enoughRoom {
+		saidRoom.Do(func() {
+			log.Printf("tsubasa: this system lets a UDP socket hold %d kB and no more (net.core.rmem_max), and loses what comes faster than it is read: %s says how to give it more", room>>11, whenSlow)
+		})
+	}
+}
+
+// enoughRoom is what a gigabit brings in 10 ms, as Linux counts it: a packet of 1400 bytes as 2304.
+// So long Go lets one goroutine have a processor before the one that reads has its turn.
+const enoughRoom = 2 << 20
+
+var saidRoom sync.Once
+
+// roomOf is what may wait in a socket, as Linux counts it: twice what it was asked for.
+func roomOf(c *net.UDPConn) (n int) {
+	if rc, err := c.SyscallConn(); err == nil {
+		_ = rc.Control(func(fd uintptr) { n, _ = unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_RCVBUF) })
+	}
+	return n
+}
+
+// readInTime is for a client whose socket has less room than that, on a machine of one processor.
+// Go looks for what has come when that has nothing to run, so while the last of a download is worked
+// on nobody reads, and a seventh of the next was lost. With two places to run the system wakes the
+// one that waits. A server mostly sends, and is 3 to 5 % slower with two.
+func readInTime(c *net.UDPConn) {
+	if n := roomOf(c); n > 0 && n < enoughRoom && runtime.GOMAXPROCS(0) == 1 {
+		runtime.GOMAXPROCS(2)
 	}
 }
 

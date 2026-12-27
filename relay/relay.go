@@ -3202,7 +3202,8 @@ func (c Config) dialWire(addr *net.UDPAddr) (wireConn, error) {
 		return nil, err
 	}
 	setUDPBuffers(udp) // high-BDP paths need a big socket buffer or bursts drop (inner TCP reads loss)
-	uncut(udp, false)  // over IPv6 nothing marks a packet, and a look's hello may be longer than a link there takes: see whole
+	readInTime(udp)
+	uncut(udp, false) // over IPv6 nothing marks a packet, and a look's hello may be longer than a link there takes: see whole
 	return sock{udp}, nil
 }
 
