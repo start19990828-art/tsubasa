@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+﻿// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 package relay
 
@@ -306,7 +306,7 @@ func (s *Server) serveStream(ctx context.Context, str *rstream.Stream, user stri
 	if dial == nil {
 		dial = s.dialTarget("tcp")
 	}
-	conn, err := dial(dctx, str.Addr())
+	conn, err := dial(dctx, s.hairpinLocal(str.Addr()))
 	cancel()
 	if err != nil {
 		if n, due := s.streamFails.count(time.Now()); due {
@@ -348,7 +348,7 @@ func (s *Server) serveUDP(ctx context.Context, str *rstream.Stream, target, user
 	if dial == nil {
 		dial = s.dialTarget("udp")
 	}
-	conn, err := dial(dctx, target)
+	conn, err := dial(dctx, s.hairpinLocal(target))
 	cancel()
 	if err != nil {
 		if n, due := s.streamFails.count(time.Now()); due {
@@ -411,10 +411,12 @@ func (s *Server) serveUDP(ctx context.Context, str *rstream.Stream, target, user
 }
 
 // dialTarget connects where a stream asks to go, resolving names here at the
-// server. It will not connect to the server's own loopback, link-local or
-// unspecified addresses: a stream is someone else's request, and those are the
-// server's private business. Nor, unless clients are to reach each other, to
-// an inner address a client holds.
+// server. A target that is one of the server's own addresses is delivered to a
+// service on this machine (hairpinLocal turns it into loopback), as it would be
+// on any host where the tunnel address is the server's. It will not connect to
+// the server's link-local or unspecified addresses: a stream is someone else's
+// request, and those are the server's private business. Nor, unless clients are
+// to reach each other, to an inner address a client holds.
 func (s *Server) dialTarget(network string) func(context.Context, string) (net.Conn, error) {
 	if dial := s.cfg.Dial; dial != nil {
 		return func(ctx context.Context, addr string) (net.Conn, error) { return dial(ctx, network, addr) }
@@ -437,10 +439,67 @@ func refuseLocalTarget(_, address string, _ syscall.RawConn) error {
 		return err
 	}
 	a := ap.Addr().Unmap()
-	if a.IsLoopback() || a.IsUnspecified() || a.IsLinkLocalUnicast() || a.IsMulticast() {
+	// Loopback is allowed: hairpinLocal turns a stream to the server's own
+	// address into one to loopback, and that is how a service on this machine
+	// is reached. Unspecified, link-local and multicast stay refused.
+	if a.IsUnspecified() || a.IsLinkLocalUnicast() || a.IsMulticast() {
 		return fmt.Errorf("refusing a stream to %v", a)
 	}
 	return nil
+}
+
+// hairpinLocal rewrites a stream's target to loopback when the target is one of
+// the server's own addresses, so the connection is delivered to a service on
+// this machine rather than routed back out. On a server whose tunnel address is
+// also reachable through the client's tunnel adapter -- the two on one machine,
+// sharing one routing table -- dialing the tunnel address would otherwise leave
+// through that adapter and re-enter the tunnel, a loop that ends in a reset.
+// Loopback is always local, so the rewrite is deterministic; the port is kept.
+// A listener bound to the original address alone, and not to 0.0.0.0 or the
+// loopback of its family, is not reached -- as on any host where the service
+// listens on the tunnel address and that address is not this machine's.
+func (s *Server) hairpinLocal(addr string) string {
+	ap, err := netip.ParseAddrPort(addr)
+	if err != nil {
+		return addr
+	}
+	a := ap.Addr().Unmap()
+	if !isLocalAddr(a) {
+		return addr
+	}
+	loop, err := netip.ParseAddr("::1")
+	if !a.Is6() {
+		loop, err = netip.ParseAddr("127.0.0.1")
+	}
+	if err != nil {
+		return addr
+	}
+	return netip.AddrPortFrom(loop, ap.Port()).String()
+}
+
+// isLocalAddr says whether a is an address this machine holds. The set is
+// looked up once, at the first stream: the tunnel adapter has its address by
+// then, and a server's own addresses do not change under it in a way that
+// matters here.
+var (
+	localAddrsOnce sync.Once
+	localAddrs     map[netip.Addr]bool
+)
+
+func isLocalAddr(a netip.Addr) bool {
+	localAddrsOnce.Do(func() {
+		localAddrs = make(map[netip.Addr]bool)
+		if ifs, err := net.InterfaceAddrs(); err == nil {
+			for _, ifa := range ifs {
+				if prefix, err := netip.ParsePrefix(ifa.String()); err == nil {
+					// Strip any zone (link-locals come back scoped), so the
+					// key matches an address parsed from a bare AddrPort.
+					localAddrs[prefix.Addr().Unmap().WithZone("")] = true
+				}
+			}
+		}
+	})
+	return localAddrs[a.WithZone("")]
 }
 
 // closeStreams ends every stream connection (the server stopping), and returns once
