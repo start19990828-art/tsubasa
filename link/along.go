@@ -32,17 +32,19 @@ const (
 	alongFewMiss  = 0.01
 	alongEndMost  = 0.01 // of those that nothing follows
 
-	alongBack    = 60 * time.Millisecond // how far back a repair goes
-	alongQuiet   = 2 * time.Millisecond  // a run is over when nothing has gone for so long
-	alongLater   = 25 * time.Millisecond // after which one more goes, for a line that loses all of a moment
-	alongAtOnce  = 16                    // so many repairs at once at most, or one to a packet
-	alongReads   = 32                    // for so many repairs at most a packet is read again,
-	alongReadAll = 100_000               // and so many packets in a second: it comes from memory each time
-	alongAsks    = 12 * time.Millisecond // so long something is missing before it is asked for
-	alongLot     = 16                    // so many packets at a time
-	alongLong    = 256                   // of so many numbers, which are all to be read for it
-	alongKeep    = 400 * time.Millisecond
-	alongReports = 20 * time.Millisecond
+	alongBack         = 60 * time.Millisecond  // how far back a repair goes
+	alongQuiet        = 2 * time.Millisecond   // a run is over when nothing has gone for so long
+	alongLater        = 25 * time.Millisecond  // after which one more goes, for a line that loses all of a moment
+	alongLaterFar     = 95 * time.Millisecond  // the second trailing repair of a small end goes this far behind the first,
+	alongLaterFarther = 200 * time.Millisecond // and the third this far behind the second: beyond the span of a burst
+	alongAtOnce       = 16                     // so many repairs at once at most, or one to a packet
+	alongReads        = 32                     // for so many repairs at most a packet is read again,
+	alongReadAll      = 100_000                // and so many packets in a second: it comes from memory each time
+	alongAsks         = 12 * time.Millisecond  // so long something is missing before it is asked for
+	alongLot          = 16                     // so many packets at a time
+	alongLong         = 256                    // of so many numbers, which are all to be read for it
+	alongKeep         = 400 * time.Millisecond
+	alongReports      = 20 * time.Millisecond
 )
 
 type along struct {
@@ -59,7 +61,8 @@ type along struct {
 	last                 time.Time
 	gap                  time.Duration // the longest between two packets, of late
 	open                 bool          // the end of what went last has not been made sure of
-	later                bool          // one more repair goes alongLater behind it
+	later                int           // of so many more repairs go behind the end, spaced out, and
+	laterAt              time.Time     // when the next of them goes
 	repairs              []alongRepair
 	answered             uint16 // the last lot that was
 
@@ -109,7 +112,7 @@ func (l *Link) encodeAlong(packets [][]byte, now time.Time) [][]byte {
 	if l.harqTokens += l.harq.Share * float64(len(packets)); l.harqTokens > harqBurst {
 		l.harqTokens = harqBurst
 	}
-	a.open, a.later = true, false
+	a.open, a.later = true, 0
 	l.By(now.Add(a.wait()))
 	return out
 }
@@ -198,16 +201,34 @@ func (l *Link) flushAlong(now time.Time, d *due) (out [][]byte) {
 		for range n {
 			out = append(out, l.repairAlong(next-1, k, a.share+float64(n)/float64(max(k, 1)), a.reads, now)...)
 		}
-		if a.later = fec.Enough(w.loss, w.clump, 1, alongSoonMiss) > 0; a.later {
-			d.by(a.last.Add(alongLater))
+		if fec.Enough(w.loss, w.clump, 1, alongSoonMiss) > 0 {
+			// A small end -- a handshake's packets, a first window -- has all its
+			// repairs within one burst's span at the low rate they go at: they are
+			// spaced out, each beyond the last, so that a burst which takes one does
+			// not take them all. A bulk's pause has many packets behind it, and its
+			// one more copy at alongLater is enough.
+			a.later = 1
+			if k <= alongFew {
+				a.later = 3
+			}
+			a.laterAt = a.last.Add(alongLater)
+			d.by(a.laterAt)
 		}
-	case a.later:
-		if at := a.last.Add(alongLater); now.Before(at) {
-			d.by(at)
+	case a.later > 0:
+		if now.Before(a.laterAt) {
+			d.by(a.laterAt)
 			return nil
 		}
-		a.later = false
 		out = l.repairAlong(next-1, a.sent.Since(a.last.Add(-alongBack), &a.back), a.share, a.reads, now)
+		a.later--
+		if a.later > 0 {
+			step := alongLaterFar
+			if a.later == 1 {
+				step = alongLaterFarther
+			}
+			a.laterAt = a.laterAt.Add(step)
+			d.by(a.laterAt)
+		}
 	}
 	if at := a.last.Add(alongKeep); now.Before(at) {
 		d.by(at)
