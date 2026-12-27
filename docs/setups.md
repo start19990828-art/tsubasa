@@ -192,13 +192,15 @@ With the line there and still slow:
 - **Uploads are slow, or everything waits while one runs.** Tell yamabiko the
   line's upload speed: `max-rate = "30M"`. At the server, `-max-rate` does the
   same for a port that is sold at some speed.
-- **The log says that this system lets a UDP socket hold 208 kB and no more.** So it is on
-  Linux before 6.18 for a program without `CAP_NET_ADMIN`: run by an ordinary user, or in a
-  container, also as root there. What a fast download brings at once does not fit: on one core
-  such a client had 510 Mbit/s where one with room had 570. Give it the room with
-  `sysctl -w net.core.rmem_max=8388608` on the machine itself, for a container on its host (a
-  line in `/etc/sysctl.d/` keeps it), or the right to take it: `docker run --cap-add NET_ADMIN`,
-  or `setcap cap_net_admin+ep` on the program. A server with slow uploads can have the same.
+- **The log says that this system lets a UDP socket hold 208 kB and no more.** Give it 4 to
+  8 MB: `sysctl -w net.core.rmem_max=8388608` on the machine itself, for a container on its
+  host (a line in `/etc/sysctl.d/` keeps it), and start the program again. Or give the program
+  the right to take it: `docker run --cap-add NET_ADMIN`, or `setcap cap_net_admin+ep`. So it
+  is on Linux before 6.18 (Debian 13 and Ubuntu 24.04 as they come) for a program without
+  that right: run by an ordinary user, as the units of `tsubasa-server` and `tsubasa-middle`
+  do, or in a container, also as root there. What a fast download brings at once does not fit:
+  on one core such a client had 510 Mbit/s where one with room had 570. A server with slow
+  uploads can have the same.
 - **One end is older than the other.** Upgrade both. From 313.05 on yamabiko's panel
   does it at a click, for every machine of your network; `tsubasa-tun -update` does it
   on a server by itself; and one before that is replaced by hand, from the archive.
