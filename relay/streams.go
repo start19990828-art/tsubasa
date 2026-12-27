@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 package relay
 
@@ -19,8 +19,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -317,7 +319,45 @@ func (s *Server) serveStream(ctx context.Context, str *rstream.Stream, user stri
 	}
 	f := s.openFlow(user, "tcp", str.Addr())
 	defer s.closeFlow(f)
-	ferry.Join(counted{str, f}, conn)
+	var a, b io.ReadWriteCloser = counted{str, f}, conn
+	if ferryDbg {
+		s.cfg.logf("serveStream probe: joined stream %d to %s", str.ID(), conn.RemoteAddr())
+		a, b = probeSide{"stream", s.cfg.logf, a}, probeSide{"serve", s.cfg.logf, b}
+	}
+	ferry.Join(a, b)
+}
+
+// ferryDbg turns on a slow look at where serveStream's ferry stands: which of
+// its two directions blocks, and for how long. TSUBASA_STREAM_DEBUG=1.
+var ferryDbg = os.Getenv("TSUBASA_STREAM_DEBUG") != ""
+
+// probeSide is a ferry end whose Reads and Writes that take a while are logged:
+// a direction that stops moving shows as blocks that grow longer, and which of
+// the two ends they are at says where the latch is -- the stream end's Write
+// standing is the stream's send buffer full and its window not renewing, and
+// the serve end's Read standing is the far application not writing.
+type probeSide struct {
+	name string
+	logf func(string, ...any)
+	io.ReadWriteCloser
+}
+
+func (p probeSide) Read(b []byte) (int, error) {
+	at := time.Now()
+	n, err := p.ReadWriteCloser.Read(b)
+	if d := time.Since(at); d >= 100*time.Millisecond {
+		p.logf("serveStream probe: %s Read took %v, %d bytes (err=%v)", p.name, d.Round(time.Millisecond), n, err)
+	}
+	return n, err
+}
+
+func (p probeSide) Write(b []byte) (int, error) {
+	at := time.Now()
+	n, err := p.ReadWriteCloser.Write(b)
+	if d := time.Since(at); d >= 100*time.Millisecond {
+		p.logf("serveStream probe: %s Write took %v, %d bytes (err=%v)", p.name, d.Round(time.Millisecond), n, err)
+	}
+	return n, err
 }
 
 // userOf is the key under which a connection's context carries the name of

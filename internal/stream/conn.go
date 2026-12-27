@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	mrand "math/rand/v2"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -38,6 +39,12 @@ import (
 	"github.com/AFK-in-RL/tsubasa/internal/cc"
 	"github.com/AFK-in-RL/tsubasa/internal/near"
 )
+
+// streamDbg turns on a throttled look at where a connection's ordered
+// delivery stands -- for diagnosing a stream that holds behind a hole while
+// the far end sends on. TSUBASA_STREAM_DEBUG=1.
+var streamDbg = os.Getenv("TSUBASA_STREAM_DEBUG") != ""
+var streamDbgAt time.Time
 
 // Config sets up one end of a connection.
 type Config struct {
@@ -1356,6 +1363,17 @@ func (c *Conn) onStreamData(s *Stream, off uint64, data []byte, fin bool) {
 			}
 		}
 	}
+	if streamDbg && time.Since(streamDbgAt) >= 500*time.Millisecond {
+		streamDbgAt = time.Now()
+		holes := 0
+		for _, set := range c.sets {
+			if set != nil && !set.whole {
+				holes++
+			}
+		}
+		c.cfg.Logf("stream dbg: stream %d off=%d recvNext=%d recvHigh=%d segs=%d holes=%d arrTop=%d arrSettled=%d arrNext=%d storeBase=%d storeHeld=%d sets=%d",
+			s.id, off, s.recvNext, s.recvHigh, len(s.segs), holes, c.arr.top, c.arr.settled, c.arr.next, c.store.base, c.store.held, len(c.sets))
+	}
 	s.cond.Broadcast()
 }
 
@@ -1491,6 +1509,51 @@ func (c *Conn) onTimers(now time.Time) {
 	c.quietTimer(now)
 	c.briefTimer(now)
 	c.markTimer(now)
+	if c.hasHoles() && c.ackDue.IsZero() && !c.ackNow {
+		// A stripe is held here with a packet of it missing, and nothing
+		// else will report it: the far end has gone quiet -- on its window,
+		// or on waiting to hear what became of its last flight -- and the
+		// reports that repeat one another have all gone. A report is what
+		// repairs are made by, so say the hole again by itself.
+		c.ackNow, c.news = true, true
+	}
+	if streamDbg && time.Since(streamDbgAt) >= 500*time.Millisecond {
+		streamDbgAt = time.Now()
+		c.dbg2(now)
+	}
+}
+
+// dbg2 is the periodic look TSUBASA_STREAM_DEBUG turns on: where this end's
+// ordered delivery and its sender's stripes stand, every half second, whether
+// or not a packet arrived -- the latch shows itself as numbers that stop moving.
+func (c *Conn) dbg2(now time.Time) {
+	a := &c.arr
+	c.cfg.Logf("stream dbg2: recv arr top=%d settled=%d next=%d open=%d gone=%d passed=%d | store base=%d held=%d | sets=%d | holes=%v",
+		a.top, a.settled, a.next, a.open, a.gone, a.passed, c.store.base, c.store.held, len(c.sets), c.hasHoles())
+	for i, set := range c.sets {
+		if i >= 4 || set == nil {
+			break
+		}
+		c.cfg.Logf("stream dbg2:   set[%d] first=%d k=%d got=%d next=%d span=%d whole=%v repairs=%d path=%d",
+			i, set.first, set.k, set.got, set.next, set.span, set.whole, len(set.repairs), set.path)
+	}
+	for id, s := range c.streams {
+		s.mu.Lock()
+		c.cfg.Logf("stream dbg2:   stream %d recvNext=%d recvHigh=%d segs=%d sendQ=%d sendNext=%d unacked=%d peerMax=%d limit=%d",
+			id, s.recvNext, s.recvHigh, len(s.segs), s.sendQ.len(), s.sendNext, s.unacked, s.peerMax, s.sendLimit(c.creditLeft()))
+		s.mu.Unlock()
+	}
+	c.cfg.Logf("stream dbg2: send far=%d/%d/%d pn=%d listed=%d unacked=%d stripes=%d supply=%d backlog=%d ready=%d open=%v openBrief=%v",
+		c.far.largest, c.far.settled, c.far.next, c.pn, c.listed, len(c.unacked), len(c.stripes), len(c.supply), c.backlog, len(c.ready), c.open != nil, c.openBrief != nil)
+	c.cfg.Logf("stream dbg2: win recvd=%d consumed=%d recvMax=%d peerMax=%d free=%d window=%d | cwnd=%d inflight=%d loss=%.3f",
+		c.connRecvd, c.connConsumed, c.connRecvMax, c.connPeerMax, c.free(), c.cfg.ConnWindow, c.pv.Window, c.pv.InFlight, c.loss.share)
+	for i, s := range c.stripes {
+		if i >= 4 || s == nil {
+			break
+		}
+		c.cfg.Logf("stream dbg2:   stripe[%d] first=%d k=%d got=%d fly=%d repFly=%d must=%d missing=%d need=%d aim=%.3f poke=%d closed=%v done=%v settled=%v heard=%d",
+			i, s.first, s.k, s.got, s.fly, s.repFly, s.must, s.missing(), s.need(), s.aim, s.poke, s.closed, s.done, s.settled(), s.heard)
+	}
 }
 
 // unanswered says whether something that went has not been answered for: a packet of this
@@ -1510,6 +1573,13 @@ func (c *Conn) nextDeadline(now time.Time) time.Duration {
 		}
 	}
 	consider(c.ackDue)
+	if c.hasHoles() && c.ackDue.IsZero() && !c.ackNow {
+		// A hole is held and no report is due or pending: wake to report it
+		// again, or the far end -- quiet on its window or on waiting --
+		// would hold the stripe here forever, and with it the delivery
+		// behind the hole.
+		consider(now.Add(holeReportGap))
+	}
 	consider(c.arr.settleDue())
 	if c.cfg.IdleTimeout > 0 {
 		consider(c.lastRecv.Add(c.cfg.IdleTimeout + time.Millisecond))
@@ -1640,6 +1710,24 @@ func (c *Conn) windows() int {
 // pastSpan says that the far end would drop the next packet for its number
 // (recvStore.put): only repairs help.
 func (c *Conn) pastSpan() bool { return c.pn+1-c.watermark(c.pn+1) >= maxRecvSpan }
+
+// holeReportGap is how far apart a hole is reported again by itself when
+// nothing else will: the sender's own silence has left a stripe held here, and
+// a report is what repairs are made by. The reports that repeat one another go
+// a reportGap apart while the far end sends; these go while it does not.
+const holeReportGap = 50 * time.Millisecond
+
+// hasHoles says whether a stripe is held with a packet of it missing, whether
+// or not its repairs have been asked for: the far end is told of such a stripe
+// in reports, and says nothing more of it until one arrives.
+func (c *Conn) hasHoles() bool {
+	for _, s := range c.sets {
+		if s != nil && !s.whole {
+			return true
+		}
+	}
+	return false
+}
 
 // hasUnsent says whether there is something yet to go: repairs owed, or data
 // a stream holds unsent, whether or not the peer's window lets it go now.

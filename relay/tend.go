@@ -4,16 +4,28 @@ package relay
 
 import (
 	"context"
+	"log"
 	mrand "math/rand/v2"
+	"os"
 	"sync"
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/link"
 )
 
+// fecAskTrace mirrors link's TSUBASA_FEC_TRACE: every asker.ask logs what it
+// measured and asked, to find out when an end first sees enough to ask.
+var fecAskTrace = func() bool { return os.Getenv("TSUBASA_FEC_TRACE") != "" }()
+
 // Each session is tended by one goroutine at each end, which sleeps until
 // something of it is due (link.Alarm): it sends what the link has to send
 // (link.Round) and asks of the peer the repairs its loss calls for (asker).
+
+// tendTick is how often a session is tended even when nothing of it is due:
+// the link's own alarms thin out to a few a minute while a bulk transfer is
+// running, and with them the asking of the peer for repairs, the closing of
+// generations and the scanning for NACKs. A second's tick keeps them going.
+const tendTick = time.Second
 
 func (s *Server) tend(ctx context.Context, ss *serverSession) {
 	l := ss.link
@@ -26,6 +38,8 @@ func (s *Server) tend(ctx context.Context, ss *serverSession) {
 	say(ss.asker.begin(l, "", nil))
 	var paths pathLog
 	var holdAt time.Time // when the reorder hold was last adapted to the measured loss
+	ticker := time.NewTicker(tendTick)
+	defer ticker.Stop()
 	for {
 		now := time.Now()
 		if prev := ss.after.Swap(nil); prev != nil {
@@ -51,6 +65,7 @@ func (s *Server) tend(ctx context.Context, ss *serverSession) {
 		case <-ss.done:
 			return
 		case <-l.Alarm():
+		case <-ticker.C:
 		}
 	}
 }
@@ -62,6 +77,8 @@ func (c *Client) tend(ctx context.Context) {
 	var stand pathLog
 	var on *link.Link
 	var holdAt time.Time // when the reorder hold was last adapted to the measured loss
+	ticker := time.NewTicker(tendTick)
+	defer ticker.Stop()
 	for {
 		changed := c.changed.Next()
 		c.mu.Lock()
@@ -105,6 +122,7 @@ func (c *Client) tend(ctx context.Context) {
 		case <-paths:
 			c.tell()
 		case <-due:
+		case <-ticker.C:
 		}
 	}
 }
@@ -184,7 +202,12 @@ func (a *asker) round(l *link.Link, now time.Time) (w []byte) {
 	} else if missing && sparse {
 		w = a.sooner(l, k, now)
 	}
-	if n := l.SymbolsArrived(); a.next.IsZero() && n != a.counted {
+	// A count that has not moved since the last ask need not prompt another:
+	// an idle session has nothing new to say. But a bulk transfer that has
+	// just collapsed leaves the peer's symbols standing still exactly when
+	// the asking matters, so a full interval since the last ask prompts one
+	// all the same.
+	if n := l.SymbolsArrived(); a.next.IsZero() && (n != a.counted || now.Sub(a.at) >= f.adaptInterval()) {
 		d := jittered(f.adaptInterval()) // drawn each time: a report every two seconds to the millisecond is a beat
 		if a.next = a.at.Add(d); a.next.Before(now.Add(d / 2)) {
 			a.next = now.Add(d / 2)
@@ -222,7 +245,8 @@ func (a *asker) sooner(l *link.Link, k float64, now time.Time) []byte {
 	if a.asked.r > 0 && (missing < 3 || 1-wilsonUpper(1-loss, int(n), 2.6) <= a.asked.loss) {
 		return nil
 	}
-	r := a.cfg.FEC.repairsFor(missing, n, int(k+0.5))
+	runLen, _ := l.InboundBurst()
+	r := a.cfg.FEC.repairsFor(missing, n, int(k+0.5), runLen)
 	if n == 0 || r <= a.asked.r {
 		return nil
 	}
@@ -243,6 +267,10 @@ func (a *asker) ask(l *link.Link, now time.Time) []byte {
 	missing, n := a.missing(l)
 	a.got, a.of, a.since, a.look = a.got+n-missing, a.of+n, now, now
 	w, r, loss, symbols, k := a.cfg.FEC.ask(l, &a.rest, now, missing, n)
+	if fecAskTrace {
+		log.Printf("fec trace: %s ask: r=%d loss=%.4f symbols=%d k=%d missing=%d n=%d symbolsArrived=%d",
+			a.who, r, loss, symbols, k, missing, n, l.SymbolsArrived())
+	}
 	if r >= 0 { // else nothing was counted and nothing asked: what was asked before stands
 		a.asked = fecAsk{rest: r == 0, wide: a.rest.level == calmWide, r: r, loss: loss}
 		a.log.report(a.cfg, l, a.who, loss, symbols, k, r)

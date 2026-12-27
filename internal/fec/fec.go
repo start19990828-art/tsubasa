@@ -505,6 +505,12 @@ type Decoder struct {
 	lossExp, lossRcv int
 	avgK, avgK2      float64 // running means of the peer's generation size and of its square, learned from repairs
 
+	// wipedThru is the highest generation id already charged to the loss
+	// estimate as a whole generation lost (chargeWiped), or held back for late
+	// sources; wipedInit says it has been set at least once. Guarded by lmu.
+	wipedThru uint32
+	wipedInit bool
+
 	// How losses arrive on the inbound path: in runs, not singly. burstLost
 	// and burstRuns count lost symbols and the runs they came in (rolling,
 	// halved with the loss counters); tailRun/tailGen carry a run left open at
@@ -858,13 +864,59 @@ func (d *Decoder) gen(g uint32) *genState {
 		gen: g, have: make(map[int][]byte), repairIDs: make(map[uint32]struct{}),
 		delivered: make(map[int]bool), opened: now, last: now,
 	}
+	prevSeen, prevNewest := d.seen, d.newest
 	d.gens[g] = gs
 	d.order = append(d.order, g)
 	if !d.seen || g > d.newest {
 		d.newest, d.seen = g, true
 	}
+	if prevSeen && g > prevNewest {
+		d.chargeWiped(prevNewest+1, g)
+	}
 	d.retireOld(now)
 	return gs
+}
+
+// chargeWiped charges the generations in (lo-1, hi) that never opened into the
+// loss estimate, each as a whole generation lost. A burst that takes a
+// generation whole -- sources and repairs alike -- leaves no symbol of it, so
+// it never opens, never finalizes, and the loss estimate never sees the
+// generations that fared worst; redundancy sized from that estimate is then
+// too little for exactly the path it is measured on.
+//
+// The most recent wipeGrace generations are left alone: a generation's sources
+// can still be on their way (lateGrace covers the reordering of a path), and
+// charging one that then opens would count it twice -- once here as wholly
+// lost, once at its finalize. They are charged when a later generation's walk
+// reaches past them. Generations still open (waiting to be finalized) and those
+// already retired (charged when finalized) are left to their own accounting, so
+// nothing is charged twice.
+func (d *Decoder) chargeWiped(lo, hi uint32) {
+	if !d.wipedInit {
+		d.wipedThru, d.wipedInit = lo-1, true
+	}
+	const wipeGrace = 8 // generations held back for late sources, ~266 ms in bulk
+	if hi <= d.wipedThru+1 || hi <= wipeGrace {
+		return
+	}
+	hiEff := hi - wipeGrace
+	d.lmu.Lock()
+	defer d.lmu.Unlock()
+	k := int(d.avgK + 0.5)
+	if k > 0 {
+		for g := d.wipedThru + 1; g < hiEff; g++ {
+			if _, open := d.gens[g]; open {
+				continue
+			}
+			if _, gone := d.retired[g]; gone {
+				continue
+			}
+			d.lossExp += k
+			d.noteRunLocked(g, k)
+		}
+		d.decayLocked()
+	}
+	d.wipedThru = hiEff
 }
 
 // retireOld retires generations from the oldest: while too many are open, and

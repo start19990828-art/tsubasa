@@ -20,7 +20,9 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/ferry"
@@ -42,6 +44,17 @@ const (
 	tunStackFlows = 2048 // connections ended here at once; more are refused with a reset
 	// A Linux server's default largest receive buffer (tcp_rmem), as sitestack's.
 	tunStackRecvBuffer = 6 << 20
+	// The send buffer a connection's writes may fill: the stack takes what the
+	// application writes into it and tells of room as the peer's window and the
+	// path take it away again. Left unset it is the stack's own small default,
+	// and a writer that fills it (a ferry carrying a download into the stack)
+	// stands until the far end's window renews -- which a stalled delivery
+	// never does. Kept near what the kernel's side of a local connection holds
+	// in its socket buffer: a stack given many megabytes to queue bursts far
+	// more than the kernel's receive buffer absorbs, and the burst overflows
+	// it -- the inner TCP's own congestion control then collapses on the drops
+	// and the connection settles to a trickle of probes.
+	tunStackSendBuffer = 256 << 10
 )
 
 // tunStack is a PacketIO of a TUN device behind a gVisor stack: ReadPacket
@@ -71,7 +84,16 @@ type tunStack struct {
 	available func() bool                         // Client.StreamsAvailable, once bound
 	dns       netip.AddrPort                      // the resolver inside the tunnel DNS is hijacked to (Config.DNS); TCP DNS to any other resolver is steered there
 	logf      func(string, ...any)
+
+	pumpBytes  atomic.Uint64 // bytes the stack has put on the device (pump)
+	pumpPkts   atomic.Uint64 // and how many packets that was
+	injectPkts atomic.Uint64 // packets the kernel sent that were given to the stack
 }
+
+// tunStackDbg turns on the slow look at where the stack's packets go: what
+// pump has put on the device, and what each flow's own TCP stands -- window,
+// congestion window, retransmission timeout. TSUBASA_STREAM_DEBUG=1.
+var tunStackDbg = os.Getenv("TSUBASA_STREAM_DEBUG") != ""
 
 // newTunStack is the stack-backed application side for cfg. bind gives it the
 // client whose streams it opens; before that, or with a client whose session
@@ -112,13 +134,23 @@ func newTunStack(dev *tun.Device, cfg Config) *tunStack {
 		return t
 	}
 	st.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: tunStackNIC}})
-	// As a Linux server's TCP does by default: SACK, CUBIC, a receive buffer
-	// that grows, and that buffer's window scale.
+	// As a Linux server's TCP does by default: SACK, a receive buffer that
+	// grows, and that buffer's window scale. The congestion control is New
+	// Reno rather than the Linux default CUBIC: this TCP bridges the stack and
+	// the kernel over a lossless local leg, where CUBIC's window is cut to 0
+	// when a burst overflows the kernel's small socket buffer and the round
+	// trip truncates it -- and a window of 0 with nothing on its way sends
+	// nothing, hears no acknowledgement to grow by, and stands for the life of
+	// the connection while the application's bytes wait behind it. Reno's
+	// window falls to 1 and no further, so one segment still goes, the
+	// acknowledgement that returns grows it again, and the connection climbs
+	// out of a collapse instead of settling to a trickle of probes.
 	sack := tcpip.TCPSACKEnabled(true)
-	cc := tcpip.CongestionControlOption("cubic")
+	cc := tcpip.CongestionControlOption("reno")
 	moderate := tcpip.TCPModerateReceiveBufferOption(true)
 	rcv := tcpip.TCPReceiveBufferSizeRangeOption{Min: 4096, Default: tunStackRecvBuffer, Max: tunStackRecvBuffer}
-	for _, o := range []tcpip.SettableTransportProtocolOption{&sack, &cc, &moderate, &rcv} {
+	snd := tcpip.TCPSendBufferSizeRangeOption{Min: 4096, Default: tunStackSendBuffer, Max: tunStackSendBuffer}
+	for _, o := range []tcpip.SettableTransportProtocolOption{&sack, &cc, &moderate, &rcv, &snd} {
 		if err := st.SetTransportProtocolOption(tcp.ProtocolNumber, o); err != nil {
 			t.fail("TCP option", err)
 			return t
@@ -194,6 +226,7 @@ func (t *tunStack) takesIt(pkt []byte) bool {
 
 // inject gives a packet of the kernel's to the stack.
 func (t *tunStack) inject(pkt []byte) {
+	t.injectPkts.Add(1)
 	pkb := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(pkt)})
 	t.ep.InjectInbound(header.IPv4ProtocolNumber, pkb)
 	pkb.DecRef()
@@ -239,13 +272,21 @@ func (t *tunStack) wokenErr(err error) error {
 func (t *tunStack) pump() {
 	defer t.wg.Done()
 	defer close(t.outDone)
+	var lastAt time.Time
 	for {
 		pkb := t.ep.ReadContext(t.ctx)
 		if pkb == nil {
 			return
 		}
 		buf := pkb.ToBuffer()
-		_ = t.write(buf.Flatten())
+		flat := buf.Flatten()
+		_ = t.write(flat)
+		t.pumpBytes.Add(uint64(len(flat)))
+		t.pumpPkts.Add(1)
+		if tunStackDbg && time.Since(lastAt) >= 500*time.Millisecond {
+			lastAt = time.Now()
+			t.logf("tunstack pump: device so far %d B in %d packets", t.pumpBytes.Load(), t.pumpPkts.Load())
+		}
 		buf.Release()
 		pkb.DecRef()
 	}
@@ -296,8 +337,37 @@ func (t *tunStack) onFlow(r *tcp.ForwarderRequest) {
 			ep.Close()
 			return
 		}
+		stop := make(chan struct{})
+		if tunStackDbg {
+			go t.watchFlow(ep, target, stop)
+		}
 		ferry.Join(ferry.StackTCP(&wq, ep), str)
+		close(stop)
 	}()
+}
+
+// watchFlow tells, every half second while a flow lives, what its endpoint's
+// TCP stands: state, congestion window, slow-start threshold, retransmission
+// timeout and round trip, the congestion control's state, and the send buffer
+// a writer fills. A flow whose window stops growing, or whose timeout keeps
+// backing off, shows itself here.
+func (t *tunStack) watchFlow(ep tcpip.Endpoint, target string, stop <-chan struct{}) {
+	tick := time.NewTicker(500 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+			var info tcpip.TCPInfoOption
+			if err := ep.GetSockOpt(&info); err != nil {
+				return
+			}
+			t.logf("tunstack flow %s: state=%v cwnd=%d ssthresh=%d rto=%v rtt=%v/%v cc=%v sndbuf=%d injected=%d",
+				target, info.State, info.SndCwnd, info.SndSsthresh, info.RTO, info.RTT, info.RTTVar, info.CcState,
+				ep.SocketOptions().GetSendBufferSize(), t.injectPkts.Load())
+		}
+	}
 }
 
 // readDev is the bare device read, for when the stack is not there.

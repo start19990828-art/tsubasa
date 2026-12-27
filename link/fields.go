@@ -5,6 +5,7 @@ package link
 import (
 	"bytes"
 	"encoding/binary"
+	"log"
 	"math"
 	"math/bits"
 	"net/netip"
@@ -73,6 +74,9 @@ type control struct {
 	every atomic.Int64 // how often the peer wants a report of a path its packets arrive on, nanoseconds; 0: when it asks
 	want  int64        // how often this end has said it wants one, microseconds; 0: it has not (mu)
 	round atomic.Int64 // how long the peer last took to name a declaration said once, nanoseconds; 0: none yet
+
+	fecDeclAt time.Time    // last fecTrace decl-ride line; under mu
+	fecTellAt atomic.Int64 // last fecTrace standalone retell line (unix ns)
 }
 
 const (
@@ -146,6 +150,11 @@ func (l *Link) gather(path uint8, now time.Time, room int, alone bool) []byte {
 		}
 		out = append(out, frame.FieldDeclLo+byte(i), byte(2+len(d.val)), byte(d.ver>>8), byte(d.ver))
 		out = append(out, d.val...)
+		if fecTrace > 0 && frame.FieldDeclLo+byte(i) == frame.FieldFEC && now.Sub(c.fecDeclAt) >= 50*time.Millisecond {
+			c.fecDeclAt = now
+			log.Printf("fec trace: decl FEC rides (field %d): ver=%d tries=%d alone=%v val=%x (r=%d lossQ16=%d flags=%#x)",
+				i, d.ver, d.tries, alone, d.val, int(binary.BigEndian.Uint16(d.val)), binary.BigEndian.Uint16(d.val[2:]), d.val[len(d.val)-1])
+		}
 		if d.tries == 0 || alone && !now.Before(d.again) {
 			// Its first going, or one by itself that was due: not one
 			// that went along with an answer before its time.
@@ -305,6 +314,12 @@ func (l *Link) tell(now time.Time, d *due) [][]byte {
 	}
 	at, unnamed := again()
 	if out == nil && (c.due.Load()&^dueDecl != 0 || unnamed && !now.Before(at)) {
+		if fecTrace > 0 && unnamed && !now.Before(at) {
+			if last := c.fecTellAt.Load(); last == 0 || now.Sub(time.Unix(0, last)) >= 50*time.Millisecond {
+				c.fecTellAt.Store(now.UnixNano())
+				log.Printf("fec trace: tell() sends a standalone datagram for an unnamed declaration (again %v)", at)
+			}
+		}
 		if w := l.tellOn(l.ps.pick()); w != nil {
 			out = append(out, w)
 		}
@@ -450,6 +465,14 @@ func (l *Link) declared(tag byte, v []byte) []Event {
 			return nil
 		}
 		redundancy, flags := int(binary.BigEndian.Uint16(v)), v[4]
+		if fecTrace > 0 {
+			l.mu.Lock()
+			cur := l.redundancy
+			l.mu.Unlock()
+			log.Printf("fec trace: peer FEC cfg r=%d lossQ16=%d flags=%#x (keep=%v wide=%v rest=%v harq=%v) -> current redundancy %d",
+				redundancy, binary.BigEndian.Uint16(v[2:]), flags,
+				flags&frame.FecCfgKeep != 0, flags&frame.FecCfgWide != 0, flags&frame.FecCfgRest != 0, flags&frame.FecCfgHARQ != 0, cur)
+		}
 		l.peerHARQ.Store(flags&frame.FecCfgHARQ != 0)
 		l.rest.Store(flags&frame.FecCfgRest != 0)
 		l.wide.Store(flags&(frame.FecCfgRest|frame.FecCfgWide) != 0)

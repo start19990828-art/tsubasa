@@ -752,6 +752,10 @@ func (c *Conn) stripeReview(s *stripe, now time.Time) {
 		return
 	}
 	if s.must == 0 || s.missing() == 0 {
+		if streamDbg && s.must > 0 {
+			c.cfg.Logf("stream dbg3: stripe first=%d k=%d early-out missing==0 (fly=%d got=%d far=%d/%d/%d pn=%d)",
+				s.first, s.k, s.fly, s.got, c.far.largest, c.far.settled, c.far.next, c.pn)
+		}
 		return // nothing that has to arrive is known missing
 	}
 	if !s.closed {
@@ -759,6 +763,10 @@ func (c *Conn) stripeReview(s *stripe, now time.Time) {
 	}
 	need := s.need()
 	if need <= 0 {
+		if streamDbg {
+			c.cfg.Logf("stream dbg3: stripe first=%d k=%d need<=0 (repGot=%d repFly=%d fly=%d got=%d) -> poke=%v",
+				s.first, s.k, s.repGot, s.repFly, s.fly, s.got, s.repFly == 0 && s.fly == 0 && s.aim == 0 && s.poke == 0)
+		}
 		// The peer has acknowledged repairs enough to rebuild what is
 		// missing, and has not said that it did: its reports were lost, or
 		// the repairs were not all independent. With nothing more on its way
@@ -771,6 +779,10 @@ func (c *Conn) stripeReview(s *stripe, now time.Time) {
 	}
 	if conf := s.sure(); s.aim < conf && c.odds.covered(c.sizing(s.on).sized(false, false), need, 0, s.repFly) < 1-conf {
 		c.stripeAim(s, conf, false)
+	}
+	if streamDbg {
+		c.cfg.Logf("stream dbg3: stripe first=%d k=%d supplied need=%d aim=%.3f (was %.3f) fly=%d repFly=%d got=%d sizing=%.3f",
+			s.first, s.k, need, s.aim, s.aim, s.fly, s.repFly, s.got, c.sizing(s.on).sized(false, false))
 	}
 }
 

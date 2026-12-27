@@ -10,9 +10,11 @@ package link
 import (
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"math/bits"
 	"net/netip"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -51,6 +53,23 @@ const (
 	nackScanMax  = 256                   // generations considered per scan
 	nackPerFrame = 32                    // entries per NACK frame, well under any MTU
 )
+
+// fecTrace is set by TSUBASA_FEC_TRACE (a duration such as 1s, or any other
+// value for 1s): every generation seal, every FEC declaration received and
+// every HARQ answer is logged, to find out what redundancy a generation was
+// actually sealed with and when the peer's ask arrives. It changes nothing.
+var fecTrace = fecTraceEvery(os.Getenv("TSUBASA_FEC_TRACE"))
+
+// fecTraceEvery is how often the variable's value asks for a line: 0, not at all.
+func fecTraceEvery(v string) time.Duration {
+	if v == "" {
+		return 0
+	}
+	if d, err := time.ParseDuration(v); err == nil && d >= 10*time.Millisecond {
+		return d
+	}
+	return time.Second
+}
 
 // repairItem is a sealed-ready repair symbol awaiting a data carrier.
 type repairItem struct {
@@ -179,7 +198,9 @@ type Link struct {
 	dec        *fec.Decoder
 	maxGen     int
 	redundancy int
-	wanted     bool // the peer has said how many (SetRedundancy)
+	wanted     bool      // the peer has said how many (SetRedundancy)
+	fecTraceAt time.Time // last fecTrace seal line; under mu
+	fecHarqAt  time.Time // last fecTrace HARQ answer line; under mu
 
 	symbolsIn atomic.Uint64 // the peer's sources and repairs that have arrived (SymbolsArrived)
 	hsRTT     atomic.Int64  // the handshake's round trip, at the end that made it (SetHandshakeRTT)
@@ -403,7 +424,7 @@ func (l *Link) EnableHARQ(cfg HARQConfig) {
 	// Keep a sealed generation only while an answer can still help: the receiver gives
 	// up on a generation Deadline after its first symbol and drops repairs for it from
 	// then on, so twice the deadline covers the request's flight and a flush's delay.
-	l.enc.SetRetention(harqKeepGens, cfg.KeepBytes, 2*cfg.Deadline)
+	l.enc.SetRetention(harqKeepGens, cfg.KeepBytes, 8*cfg.Deadline)
 	l.answered = make(map[uint32]int)
 	l.harqTokens = harqBurst
 	dec := l.dec
@@ -942,7 +963,30 @@ func (l *Link) StreamOverhead() (sealed, wire int) {
 
 // MaxStreamPayload is the largest stream-layer packet of the connection token names that
 // one datagram carries.
-func (l *Link) MaxStreamPayload(token uint32) int { return l.mostIn(l.streamHdr(token)) }
+func (l *Link) MaxStreamPayload(token uint32) int {
+	hdr := l.streamHdr(token)
+	l.pmu.RLock()
+	fecOn := l.fecOn
+	l.pmu.RUnlock()
+	if !fecOn {
+		return l.mostIn(hdr)
+	}
+	// The packet rides inside a FecData frame: the budget is what the MTU leaves
+	// of the session's overhead, the repair's reserve, the FecData frame's header
+	// and the stream frame's own header.
+	l.pmu.RLock()
+	p := l.p
+	l.pmu.RUnlock()
+	p.DataHdr = hdr
+	top := p.MaxWire
+	if p.Win.Hi >= p.Win.Lo && p.Win.Hi > 0 && p.Win.Hi >= top {
+		top = p.Win.Lo - 1
+	}
+	if owed := l.ctl.owed.Load(); owed != 0 {
+		top -= (2+frame.AckLen)*bits.OnesCount32(owed) + 2
+	}
+	return top - p.Overhead - hdr
+}
 
 // mostIn is the most that a frame with a header of hdr bytes carries in one datagram: up to
 // the path's MTU, or below the forbidden window when the window reaches it.
@@ -959,8 +1003,11 @@ func (l *Link) mostIn(hdr int) int {
 }
 
 // EncodeStream seals one stream-layer packet as a single datagram, its size
-// clear of the forbidden window. It bypasses FEC and the resequencing of
-// application datagrams: the stream layer repairs and orders its own.
+// clear of the forbidden window. With FEC on the packet rides as a source of
+// a generation: it goes out tagged as such at once, and the generation's
+// repairs follow at its flush, so a burst that takes the packet takes the
+// repairs with it only if it takes them whole. Without FEC it goes bare and
+// the stream layer repairs and orders its own alone.
 // filler: the packet has nothing in it that was waiting to be sent.
 func (l *Link) EncodeStream(token uint32, pkt []byte, filler bool) ([]byte, error) {
 	path := l.ps.pickSteady()
@@ -970,12 +1017,91 @@ func (l *Link) EncodeStream(token uint32, pkt []byte, filler bool) ([]byte, erro
 	return l.AppendStream(nil, path, token, pkt, filler, time.Now())
 }
 
-// AppendStream is EncodeStream onto dst, of a packet that goes on path at now:
-// where dst has the room, the packet is built and sealed there, copied once.
+// AppendStream is EncodeStream onto dst, of a packet that goes on path at now.
+// With FEC on, the stream frame is a source of the open generation -- the same
+// one Encode's application datagrams fill -- and goes out tagged with its
+// (generation, index): the far end delivers it as it arrives, and rebuilds it
+// from the generation's repairs when it does not. The generation closes at
+// genDue however few its sources, or here when it fills.
 func (l *Link) AppendStream(dst []byte, path uint8, token uint32, pkt []byte, filler bool, now time.Time) ([]byte, error) {
 	if l.PQPending() {
 		return nil, ErrNotReady
 	}
+	l.pmu.RLock()
+	fecOn := l.fecOn
+	l.pmu.RUnlock()
+	if fecOn {
+		l.mu.Lock()
+		resting := l.wide.Load() && l.rest.Load() && l.enc.Pending() == 0
+		l.mu.Unlock()
+		if resting {
+			fecOn = false // asked to rest with nothing waiting: the frame goes bare
+		}
+	}
+	if !fecOn {
+		return l.appendStreamBare(dst, path, token, pkt, filler, now)
+	}
+	// Sized for the datagram it rides in: the session's, the repair's reserve,
+	// the FecData frame's and the stream frame's own headers, within the MTU.
+	l.pmu.RLock()
+	p := l.p
+	l.pmu.RUnlock()
+	p.DataHdr = frame.StreamHdr
+	sh := l.streamHdr(token)
+	chunks, short, err := planned(p, sh, len(pkt))
+	if err != nil {
+		return nil, err
+	}
+	if len(chunks) != 1 || chunks[0].Frag {
+		return nil, fmt.Errorf("link: stream packet of %d B does not fit one datagram", len(pkt))
+	}
+	l.said.add(token)
+	room := make([]byte, 0, sh+len(pkt)+frame.FecDataHdr)
+	var f []byte
+	if short {
+		f = frame.AppendStreamShort(room, token, pkt)
+	} else if f, err = frame.AppendStream(room, token, pkt, chunks[0].PadTo); err != nil {
+		return nil, err
+	}
+	if !filler && l.ps.watched() {
+		l.crosses(now)
+		l.ps.send[path].dataAt.Store(now.UnixNano())
+	}
+	l.mu.Lock()
+	limit := l.maxGen
+	if l.wide.Load() && l.perFlush >= busyAt {
+		limit = max(wideGen, l.maxGen)
+	}
+	if gap := now.Sub(l.genLast); gap < l.flushEvery {
+		l.genGap = max(gap, l.genGap-l.genGap/16)
+	} else {
+		l.genGap = 0 // a pause: nothing is known yet of what comes after it
+	}
+	l.genLast = now
+	if l.enc.Pending() == 0 {
+		l.genFrom = now
+	}
+	gen, idx := l.enc.AddSource(f)
+	var fec []byte
+	if l.heads().source == frame.FecDataShort {
+		fec = frame.BuildFecDataShort(gen, uint8(idx), f)
+	} else {
+		fec = frame.BuildFecData(gen, uint16(idx), f)
+	}
+	if l.enc.Pending() >= limit {
+		// Full: it closes here, and its repairs ride the next flush.
+		for _, it := range l.closeGenLocked(0) {
+			l.held = append(l.held, heldRepair{now, it})
+		}
+	}
+	l.By(l.genDue())
+	l.mu.Unlock()
+	return l.sealAs(dst, path, fec, 0, true, filler, now), nil
+}
+
+// appendStreamBare is AppendStream with FEC off: the stream frame sealed as
+// the datagram itself, built in dst's room and copied once.
+func (l *Link) appendStreamBare(dst []byte, path uint8, token uint32, pkt []byte, filler bool, now time.Time) ([]byte, error) {
 	chunks, short, err := planned(l.wholeParams(frame.StreamHdr), l.streamHdr(token), len(pkt))
 	if err != nil {
 		return nil, err
@@ -1108,7 +1234,11 @@ const firstRepairs = 3
 // yet sealed), more of them than were asked for. Caller must hold l.mu.
 func (l *Link) closeGenLocked(more int) []repairItem {
 	k, r := l.enc.Pending(), l.redundancy
-	if !l.wanted && k <= SparseGen {
+	if !l.wanted {
+		// The peer has not said how many yet: a generation of any size goes
+		// out with the few, so that a burst at the start of a call -- before
+		// the peer has counted enough to ask for more -- is not left with a
+		// single repair to a sixteen-source generation.
 		r = max(r, firstRepairs)
 	}
 	metas, coded := l.enc.Seal(r + more)
@@ -1123,6 +1253,11 @@ func (l *Link) closeGenLocked(more int) []repairItem {
 	l.nGensSealed.Add(1)
 	l.nSourcesSealed.Add(uint64(k))
 	l.nRepairsMade.Add(uint64(len(metas)))
+	if fecTrace > 0 {
+		log.Printf("fec trace: sealed k=%d r=%d more=%d wanted=%v held=%d | rebuilt=%d symbolsIn=%d tokens=%.0f | egress gens=%d sources=%d repairs=%d",
+			k, r, more, l.wanted, len(l.held), l.nRebuilt.Load(), l.symbolsIn.Load(), l.harqTokens,
+			l.nGensSealed.Load(), l.nSourcesSealed.Load(), l.nRepairsMade.Load())
+	}
 	items := make([]repairItem, len(metas))
 	for i, m := range metas {
 		items[i] = repairItem{m, coded[i]}
@@ -1372,12 +1507,14 @@ func (l *Link) AnswerNack(entries []frame.NackEntry) [][]byte {
 		spare = 1
 	}
 	var out [][]byte
+	answeredNow, notKept := 0, 0
 	for _, e := range entries {
 		if int(e.Try) < l.answered[e.Gen] {
 			continue // a copy of a request already answered
 		}
 		k, kept := l.enc.Kept(e.Gen)
 		if !kept {
+			notKept++
 			continue // its sources are gone
 		}
 		n := k - int(e.Have) + spare
@@ -1397,9 +1534,15 @@ func (l *Link) AnswerNack(entries []frame.NackEntry) [][]byte {
 		l.answered[e.Gen] = int(e.Try) + 1
 		l.harqTokens -= float64(len(metas))
 		l.nAnswered.Add(uint64(len(metas)))
+		answeredNow += len(metas)
 		for i, m := range metas {
 			out = append(out, l.sealRepairLocked(repairItem{m, coded[i]}, win))
 		}
+	}
+	if fecTrace > 0 && time.Since(l.fecHarqAt) >= fecTrace {
+		l.fecHarqAt = time.Now()
+		log.Printf("fec trace: harq answer: %d entries in, %d repairs out, %d generations not kept, tokens=%.0f",
+			len(entries), answeredNow, notKept, l.harqTokens)
 	}
 	if len(l.answered) > harqKeepGens {
 		for g := range l.answered {
@@ -1706,6 +1849,17 @@ func (l *Link) opened(room []Event, pl []byte, packet crypto.Packet, wire []byte
 	evs := l.route(room, f)
 	if f.Type == frame.TypeStream {
 		evs[len(evs)-1].Path = pk.Path
+	} else {
+		for i := range evs { // a stream frame of a FEC generation: named and answered as a bare one is
+			if evs[i].Type != EventStream {
+				continue
+			}
+			l.heard.add(evs[i].Token)
+			if stream.AckEliciting(evs[i].Data) {
+				soon = true
+			}
+			evs[i].Path = pk.Path
+		}
 	}
 	if coded {
 		l.symbolCame(f.FecGen, newest, now)
@@ -1894,7 +2048,8 @@ func (l *Link) came(seq uint32) {
 	}
 }
 
-// routeData delivers a (non-FEC) DATA, or reassembles a FRAG.
+// routeData delivers a (non-FEC) DATA, reassembles a FRAG, or hands a stream
+// frame recovered through FEC to its connection.
 func (l *Link) routeData(f frame.Frame) []Event {
 	switch f.Type {
 	case frame.TypeData:
@@ -1903,6 +2058,8 @@ func (l *Link) routeData(f frame.Frame) []Event {
 		if msg, done := l.re.Push(f); done {
 			return []Event{{Type: EventData, Data: msg, Seq: f.Seq}}
 		}
+	case frame.TypeStream:
+		return []Event{{Type: EventStream, Data: f.Data, Token: f.Token}}
 	}
 	return nil
 }

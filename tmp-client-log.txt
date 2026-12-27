@@ -1,0 +1,361 @@
+2026/12/27 22:05:08 tsubasa-tun: warning: -streams is read only with -mode server; with -mode client it does nothing
+2026/12/27 22:05:08 tsubasa-tun: cli0 up, addr 10.9.0.2/24 mtu 1380
+2026/12/27 22:05:08 tsubasa-tun client: cli0 <-> [127.0.0.1:15301]
+2026/12/27 22:05:13 tsubasa-tun handshake: read udp 127.0.0.1:49192->127.0.0.1:15301: i/o timeout (retrying)
+2026/12/27 22:05:18 tsubasa-tun handshake: read udp 127.0.0.1:64441->127.0.0.1:15301: i/o timeout (retrying)
+2026/12/27 22:05:19 tsubasa-tun session 2403428594: handshake round trip 3ms, post-quantum keys 10ms after it
+2026/12/27 22:05:19 tsubasa-tun tunnel up, session 2403428594 -> 127.0.0.1:15301
+2026/12/27 22:05:19 fec trace: decl FEC rides (field 0): ver=1 tries=0 alone=true val=0001000005 (r=1 lossQ16=0 flags=0x5)
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=0 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=1 sources=1 repairs=4
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=1 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=2 sources=2 repairs=8
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=2 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=3 sources=3 repairs=12
+2026/12/27 22:05:19 fec trace: peer FEC cfg r=1 lossQ16=0 flags=0x5 (keep=true wide=false rest=false harq=true) -> current redundancy 1
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=3 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=4 sources=4 repairs=16
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=4 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=5 sources=5 repairs=20
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=5 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=6 sources=6 repairs=24
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=6 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=7 sources=7 repairs=28
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=7 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=8 sources=8 repairs=32
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=8 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=9 sources=9 repairs=36
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=9 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=10 sources=10 repairs=40
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=10 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=11 sources=11 repairs=44
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=11 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=12 sources=12 repairs=48
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=12 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=13 sources=13 repairs=52
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=13 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=14 sources=14 repairs=56
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=14 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=15 sources=15 repairs=60
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=15 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=16 sources=16 repairs=64
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=16 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=17 sources=17 repairs=68
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=17 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=18 sources=18 repairs=72
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=18 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=19 sources=19 repairs=76
+2026/12/27 22:05:19 fec trace: harq answer: 6 entries in, 6 repairs out, 0 generations not kept, tokens=250
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=19 | rebuilt=0 symbolsIn=0 tokens=250 | egress gens=20 sources=20 repairs=80
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=20 | rebuilt=0 symbolsIn=0 tokens=250 | egress gens=21 sources=21 repairs=84
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=21 | rebuilt=0 symbolsIn=0 tokens=250 | egress gens=22 sources=22 repairs=88
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=22 | rebuilt=0 symbolsIn=0 tokens=251 | egress gens=23 sources=23 repairs=92
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=23 | rebuilt=0 symbolsIn=0 tokens=252 | egress gens=24 sources=24 repairs=96
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=24 | rebuilt=0 symbolsIn=0 tokens=252 | egress gens=25 sources=25 repairs=100
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=25 | rebuilt=0 symbolsIn=0 tokens=252 | egress gens=26 sources=26 repairs=104
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=26 | rebuilt=0 symbolsIn=0 tokens=253 | egress gens=27 sources=27 repairs=108
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=27 | rebuilt=0 symbolsIn=0 tokens=254 | egress gens=28 sources=28 repairs=112
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=28 | rebuilt=0 symbolsIn=0 tokens=254 | egress gens=29 sources=29 repairs=116
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=29 | rebuilt=0 symbolsIn=0 tokens=254 | egress gens=30 sources=30 repairs=120
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=30 | rebuilt=0 symbolsIn=0 tokens=255 | egress gens=31 sources=31 repairs=124
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=31 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=32 sources=32 repairs=128
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=32 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=33 sources=33 repairs=132
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=33 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=34 sources=34 repairs=136
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=34 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=35 sources=35 repairs=140
+2026/12/27 22:05:19 fec trace: peer FEC cfg r=4 lossQ16=13699 flags=0x1 (keep=false wide=false rest=false harq=true) -> current redundancy 1
+2026/12/27 22:05:19 fec trace: sealed k=1 r=3 more=1 wanted=false held=35 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=36 sources=36 repairs=144
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=36 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=37 sources=37 repairs=149
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=37 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=38 sources=38 repairs=154
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=38 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=39 sources=39 repairs=159
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=39 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=40 sources=40 repairs=164
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=40 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=41 sources=41 repairs=169
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=41 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=42 sources=42 repairs=174
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=42 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=43 sources=43 repairs=179
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=43 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=44 sources=44 repairs=184
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=44 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=45 sources=45 repairs=189
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=45 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=46 sources=46 repairs=194
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=46 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=47 sources=47 repairs=199
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=47 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=48 sources=48 repairs=204
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=48 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=49 sources=49 repairs=209
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=49 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=50 sources=50 repairs=214
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=50 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=51 sources=51 repairs=219
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=51 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=52 sources=52 repairs=224
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=52 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=53 sources=53 repairs=229
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=52 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=54 sources=54 repairs=234
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=53 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=55 sources=55 repairs=239
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=54 | rebuilt=0 symbolsIn=0 tokens=254 | egress gens=56 sources=56 repairs=244
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=55 | rebuilt=0 symbolsIn=0 tokens=255 | egress gens=57 sources=57 repairs=249
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=56 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=58 sources=58 repairs=254
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=55 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=59 sources=59 repairs=259
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=56 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=60 sources=60 repairs=264
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=57 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=61 sources=61 repairs=269
+2026/12/27 22:05:19 fec trace: sealed k=1 r=4 more=1 wanted=true held=58 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=62 sources=62 repairs=274
+2026/12/27 22:05:20 tsubasa-tun stream dbg2: recv arr top=0 settled=0 next=0 open=0 gone=0 passed=0 | store base=0 held=0 | sets=0 | holes=false
+2026/12/27 22:05:20 tsubasa-tun stream dbg2:   stream 1 recvNext=0 recvHigh=0 segs=0
+2026/12/27 22:05:20 tsubasa-tun stream dbg2: send far=0/0/0 pn=0 listed=0 unacked=0 stripes=0 supply=0 open=false openBrief=false
+2026/12/27 22:05:20 tsubasa-tun stream dbg2: win recvd=0 consumed=0 recvMax=33554432 peerMax=33554432 free=33554432 window=33554432 | cwnd=5808 inflight=40701 loss=0.000
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=1 k=1 early-out missing==0 (fly=1 got=0 far=0/0/0 pn=2)
+2026/12/27 22:05:20 fec trace: sealed k=2 r=4 more=0 wanted=true held=0 | rebuilt=0 symbolsIn=0 tokens=256 | egress gens=63 sources=64 repairs=278
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=1 k=1 early-out missing==0 (fly=1 got=0 far=0/0/0 pn=5)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=1 early-out missing==0 (fly=0 got=1 far=6/7/7 pn=6)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=2 early-out missing==0 (fly=1 got=1 far=6/7/7 pn=7)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=2 early-out missing==0 (fly=0 got=2 far=7/8/8 pn=7)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=4 early-out missing==0 (fly=2 got=2 far=7/8/8 pn=9)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=4 early-out missing==0 (fly=1 got=3 far=8/9/9 pn=9)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=5 early-out missing==0 (fly=1 got=4 far=9/10/10 pn=10)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=6 early-out missing==0 (fly=2 got=4 far=9/10/10 pn=11)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=8 early-out missing==0 (fly=2 got=6 far=11/12/12 pn=13)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=8 early-out missing==0 (fly=2 got=6 far=11/12/12 pn=13)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=9 early-out missing==0 (fly=2 got=7 far=12/13/13 pn=14)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=9 early-out missing==0 (fly=0 got=9 far=14/15/15 pn=14)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=10 early-out missing==0 (fly=1 got=9 far=14/15/15 pn=15)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=10 early-out missing==0 (fly=0 got=10 far=15/16/16 pn=15)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=0 symbolsIn=21 tokens=256 | egress gens=64 sources=80 repairs=282
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=11 early-out missing==0 (fly=1 got=10 far=15/16/16 pn=16)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=11 early-out missing==0 (fly=0 got=11 far=16/17/17 pn=16)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=12 early-out missing==0 (fly=1 got=11 far=16/17/17 pn=17)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=12 early-out missing==0 (fly=0 got=12 far=17/18/18 pn=17)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=13 early-out missing==0 (fly=1 got=12 far=17/18/18 pn=18)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=13 early-out missing==0 (fly=0 got=13 far=18/19/19 pn=18)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=14 early-out missing==0 (fly=1 got=13 far=18/19/19 pn=19)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=14 early-out missing==0 (fly=0 got=14 far=19/20/20 pn=19)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=14 early-out missing==0 (fly=0 got=14 far=19/20/20 pn=19)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=14 early-out missing==0 (fly=0 got=14 far=19/20/20 pn=19)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=15 early-out missing==0 (fly=1 got=14 far=19/20/20 pn=20)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=15 early-out missing==0 (fly=0 got=15 far=20/21/21 pn=20)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=16 early-out missing==0 (fly=1 got=15 far=20/21/21 pn=21)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=16 early-out missing==0 (fly=0 got=16 far=21/22/22 pn=21)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=17 early-out missing==0 (fly=1 got=16 far=21/22/22 pn=22)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=17 early-out missing==0 (fly=0 got=17 far=22/23/23 pn=22)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=18 early-out missing==0 (fly=1 got=17 far=22/23/23 pn=23)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=18 early-out missing==0 (fly=0 got=18 far=23/24/24 pn=23)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=18 early-out missing==0 (fly=0 got=18 far=23/24/24 pn=23)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=20 early-out missing==0 (fly=2 got=18 far=23/24/24 pn=25)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=21 early-out missing==0 (fly=2 got=19 far=24/25/25 pn=26)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=21 early-out missing==0 (fly=1 got=20 far=25/26/26 pn=26)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=22 early-out missing==0 (fly=0 got=22 far=27/28/28 pn=27)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=23 early-out missing==0 (fly=1 got=22 far=27/28/28 pn=28)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=24 early-out missing==0 (fly=2 got=22 far=27/28/28 pn=29)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=24 early-out missing==0 (fly=1 got=23 far=28/29/29 pn=29)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=24 early-out missing==0 (fly=1 got=23 far=28/29/29 pn=29)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=1 symbolsIn=69 tokens=256 | egress gens=65 sources=96 repairs=286
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=26 early-out missing==0 (fly=2 got=24 far=29/30/30 pn=31)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=26 early-out missing==0 (fly=0 got=26 far=31/32/32 pn=31)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=27 early-out missing==0 (fly=1 got=26 far=31/32/32 pn=32)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=27 early-out missing==0 (fly=0 got=27 far=32/33/33 pn=32)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=28 early-out missing==0 (fly=1 got=27 far=32/33/33 pn=33)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=28 early-out missing==0 (fly=0 got=28 far=33/34/34 pn=33)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=30 early-out missing==0 (fly=2 got=28 far=33/34/34 pn=35)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=31 early-out missing==0 (fly=2 got=29 far=34/35/35 pn=36)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=32 early-out missing==0 (fly=2 got=30 far=35/36/36 pn=37)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=32 early-out missing==0 (fly=0 got=32 far=37/38/38 pn=37)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=33 early-out missing==0 (fly=1 got=32 far=37/38/38 pn=38)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=33 early-out missing==0 (fly=0 got=33 far=38/39/39 pn=38)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=34 early-out missing==0 (fly=1 got=33 far=38/39/39 pn=39)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=34 early-out missing==0 (fly=0 got=34 far=39/40/40 pn=39)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=34 early-out missing==0 (fly=0 got=34 far=39/40/40 pn=39)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=35 early-out missing==0 (fly=1 got=34 far=39/40/40 pn=40)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=35 early-out missing==0 (fly=0 got=35 far=40/41/41 pn=40)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=35 early-out missing==0 (fly=0 got=35 far=40/41/41 pn=40)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=36 early-out missing==0 (fly=1 got=35 far=40/41/41 pn=41)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=36 early-out missing==0 (fly=0 got=36 far=41/42/42 pn=41)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=37 early-out missing==0 (fly=1 got=36 far=41/42/42 pn=42)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=37 early-out missing==0 (fly=0 got=37 far=42/43/43 pn=42)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=38 early-out missing==0 (fly=1 got=37 far=42/43/43 pn=43)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=38 early-out missing==0 (fly=0 got=38 far=43/44/44 pn=43)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=39 early-out missing==0 (fly=1 got=38 far=43/44/44 pn=44)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=6 k=39 early-out missing==0 (fly=1 got=38 far=43/44/44 pn=44)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=1 symbolsIn=107 tokens=256 | egress gens=66 sources=112 repairs=290
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=1 early-out missing==0 (fly=0 got=1 far=50/51/51 pn=50)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=1 early-out missing==0 (fly=0 got=1 far=50/51/51 pn=50)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=3 early-out missing==0 (fly=2 got=1 far=50/51/51 pn=52)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=4 early-out missing==0 (fly=2 got=2 far=51/52/52 pn=53)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=4 early-out missing==0 (fly=1 got=3 far=52/53/53 pn=53)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=5 early-out missing==0 (fly=1 got=4 far=53/54/54 pn=54)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=5 early-out missing==0 (fly=1 got=4 far=53/54/54 pn=54)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=5 early-out missing==0 (fly=1 got=4 far=53/54/54 pn=54)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=1 symbolsIn=127 tokens=256 | egress gens=67 sources=128 repairs=294
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=5 early-out missing==0 (fly=1 got=4 far=53/54/54 pn=57)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=5 supplied need=1 aim=0.999 (was 0.999) fly=0 repFly=0 got=4 sizing=0.100
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=50 k=5 supplied need=1 aim=0.000 (was 0.000) fly=0 repFly=4 got=4 sizing=0.096
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=3 early-out missing==0 (fly=2 got=1 far=62/63/55 pn=64)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=3 early-out missing==0 (fly=1 got=2 far=63/64/64 pn=64)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=5 early-out missing==0 (fly=0 got=5 far=66/67/67 pn=66)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=5 early-out missing==0 (fly=0 got=5 far=66/67/67 pn=66)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=6 early-out missing==0 (fly=1 got=5 far=66/67/67 pn=67)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=6 early-out missing==0 (fly=0 got=6 far=67/68/68 pn=67)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=5 symbolsIn=152 tokens=256 | egress gens=68 sources=144 repairs=298
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=8 early-out missing==0 (fly=1 got=7 far=68/69/69 pn=69)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=9 early-out missing==0 (fly=2 got=7 far=68/69/69 pn=70)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=10 early-out missing==0 (fly=3 got=7 far=68/69/69 pn=71)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=10 early-out missing==0 (fly=3 got=7 far=68/69/69 pn=78)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=4 | rebuilt=5 symbolsIn=157 tokens=256 | egress gens=69 sources=160 repairs=302
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=62 k=10 early-out missing==0 (fly=3 got=7 far=68/69/69 pn=83)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=1 early-out missing==0 (fly=0 got=1 far=84/85/85 pn=84)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=1 early-out missing==0 (fly=0 got=1 far=84/85/85 pn=84)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=2 early-out missing==0 (fly=0 got=2 far=85/86/86 pn=85)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=3 early-out missing==0 (fly=0 got=3 far=86/87/87 pn=86)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=3 early-out missing==0 (fly=0 got=3 far=86/87/87 pn=86)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=4 early-out missing==0 (fly=0 got=4 far=87/88/88 pn=87)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=5 early-out missing==0 (fly=0 got=5 far=88/89/89 pn=88)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=6 early-out missing==0 (fly=0 got=6 far=89/90/90 pn=89)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=8 early-out missing==0 (fly=1 got=7 far=90/91/91 pn=91)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=10 early-out missing==0 (fly=2 got=8 far=91/92/92 pn=93)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=10 early-out missing==0 (fly=2 got=8 far=91/92/92 pn=93)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=11 symbolsIn=186 tokens=256 | egress gens=70 sources=176 repairs=306
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=10 early-out missing==0 (fly=2 got=8 far=91/92/92 pn=101)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=10 early-out missing==0 (fly=2 got=8 far=91/92/92 pn=101)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=10 early-out missing==0 (fly=2 got=8 far=91/92/92 pn=105)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=10 supplied need=1 aim=0.970 (was 0.970) fly=0 repFly=0 got=8 sizing=0.280
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=4 | rebuilt=13 symbolsIn=205 tokens=256 | egress gens=71 sources=192 repairs=310
+2026/12/27 22:05:20 fec trace: harq answer: 1 entries in, 4 repairs out, 0 generations not kept, tokens=252
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=84 k=10 supplied need=1 aim=0.000 (was 0.000) fly=0 repFly=4 got=8 sizing=0.275
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=110 k=3 early-out missing==0 (fly=2 got=1 far=110/111/94 pn=112)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=110 k=3 early-out missing==0 (fly=0 got=3 far=112/113/113 pn=112)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=110 k=4 early-out missing==0 (fly=0 got=4 far=113/114/114 pn=113)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=110 k=5 early-out missing==0 (fly=0 got=5 far=114/115/115 pn=114)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=110 k=5 early-out missing==0 (fly=0 got=5 far=114/115/115 pn=114)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=110 k=6 early-out missing==0 (fly=0 got=6 far=115/116/116 pn=115)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=110 k=7 early-out missing==0 (fly=0 got=7 far=116/117/117 pn=116)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=110 k=7 early-out missing==0 (fly=0 got=7 far=116/117/117 pn=116)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=13 symbolsIn=281 tokens=253 | egress gens=72 sources=208 repairs=314
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=37 symbolsIn=422 tokens=253 | egress gens=73 sources=224 repairs=318
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=43 symbolsIn=597 tokens=253 | egress gens=74 sources=240 repairs=322
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=49 symbolsIn=757 tokens=256 | egress gens=75 sources=256 repairs=326
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=69 symbolsIn=928 tokens=256 | egress gens=76 sources=272 repairs=330
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=76 symbolsIn=1078 tokens=256 | egress gens=77 sources=288 repairs=334
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=126 symbolsIn=1241 tokens=256 | egress gens=78 sources=304 repairs=338
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=117 k=1 early-out missing==0 (fly=1 got=0 far=116/117/117 pn=117)
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=117 k=1 early-out missing==0 (fly=1 got=0 far=116/117/117 pn=128)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=126 symbolsIn=1289 tokens=256 | egress gens=79 sources=320 repairs=342
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=127 symbolsIn=1385 tokens=256 | egress gens=80 sources=336 repairs=346
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=157 symbolsIn=1543 tokens=252 | egress gens=81 sources=352 repairs=350
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=161 symbolsIn=1685 tokens=245 | egress gens=82 sources=368 repairs=354
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=131 k=1 early-out missing==0 (fly=1 got=0 far=120/121/121 pn=131)
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=163 symbolsIn=1758 tokens=244 | egress gens=83 sources=384 repairs=358
+2026/12/27 22:05:20 tsubasa-tun stream dbg3: stripe first=131 k=1 supplied need=1 aim=0.000 (was 0.000) fly=0 repFly=5 got=0 sizing=0.341
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=174 symbolsIn=1799 tokens=242 | egress gens=84 sources=400 repairs=362
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=174 symbolsIn=1837 tokens=242 | egress gens=85 sources=416 repairs=366
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=174 symbolsIn=1860 tokens=250 | egress gens=86 sources=432 repairs=370
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=181 symbolsIn=1985 tokens=256 | egress gens=87 sources=448 repairs=374
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=201 symbolsIn=2172 tokens=256 | egress gens=88 sources=464 repairs=378
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=219 symbolsIn=2292 tokens=256 | egress gens=89 sources=480 repairs=382
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=234 symbolsIn=2435 tokens=256 | egress gens=90 sources=496 repairs=386
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=234 symbolsIn=2491 tokens=256 | egress gens=91 sources=512 repairs=390
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=251 symbolsIn=2582 tokens=256 | egress gens=92 sources=528 repairs=394
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=283 symbolsIn=2776 tokens=256 | egress gens=93 sources=544 repairs=398
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=297 symbolsIn=2892 tokens=256 | egress gens=94 sources=560 repairs=402
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=344 symbolsIn=3088 tokens=256 | egress gens=95 sources=576 repairs=406
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=347 symbolsIn=3177 tokens=256 | egress gens=96 sources=592 repairs=410
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=355 symbolsIn=3206 tokens=256 | egress gens=97 sources=608 repairs=414
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=356 symbolsIn=3275 tokens=256 | egress gens=98 sources=624 repairs=418
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=379 symbolsIn=3423 tokens=256 | egress gens=99 sources=640 repairs=422
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=395 symbolsIn=3552 tokens=256 | egress gens=100 sources=656 repairs=426
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=416 symbolsIn=3717 tokens=256 | egress gens=101 sources=672 repairs=430
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=454 symbolsIn=3849 tokens=256 | egress gens=102 sources=688 repairs=434
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=454 symbolsIn=3879 tokens=256 | egress gens=103 sources=704 repairs=438
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=461 symbolsIn=3923 tokens=256 | egress gens=104 sources=720 repairs=442
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=468 symbolsIn=4060 tokens=256 | egress gens=105 sources=736 repairs=446
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=506 symbolsIn=4292 tokens=256 | egress gens=106 sources=752 repairs=450
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=555 symbolsIn=4448 tokens=254 | egress gens=107 sources=768 repairs=454
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=569 symbolsIn=4603 tokens=256 | egress gens=108 sources=784 repairs=458
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=574 symbolsIn=4674 tokens=256 | egress gens=109 sources=800 repairs=462
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=589 symbolsIn=4760 tokens=256 | egress gens=110 sources=816 repairs=466
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=589 symbolsIn=4817 tokens=256 | egress gens=111 sources=832 repairs=470
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=596 symbolsIn=4965 tokens=256 | egress gens=112 sources=848 repairs=474
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=612 symbolsIn=5066 tokens=256 | egress gens=113 sources=864 repairs=478
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=612 symbolsIn=5097 tokens=256 | egress gens=114 sources=880 repairs=482
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=613 symbolsIn=5232 tokens=256 | egress gens=115 sources=896 repairs=486
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=621 symbolsIn=5395 tokens=249 | egress gens=116 sources=912 repairs=490
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=630 symbolsIn=5515 tokens=244 | egress gens=117 sources=928 repairs=494
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=650 symbolsIn=5658 tokens=252 | egress gens=118 sources=944 repairs=498
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=686 symbolsIn=5835 tokens=256 | egress gens=119 sources=960 repairs=502
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=696 symbolsIn=6021 tokens=256 | egress gens=120 sources=976 repairs=506
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=717 symbolsIn=6178 tokens=256 | egress gens=121 sources=992 repairs=510
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=752 symbolsIn=6336 tokens=256 | egress gens=122 sources=1008 repairs=514
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=783 symbolsIn=6488 tokens=256 | egress gens=123 sources=1024 repairs=518
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=811 symbolsIn=6652 tokens=256 | egress gens=124 sources=1040 repairs=522
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=818 symbolsIn=6705 tokens=256 | egress gens=125 sources=1056 repairs=526
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=818 symbolsIn=6786 tokens=256 | egress gens=126 sources=1072 repairs=530
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=825 symbolsIn=6927 tokens=256 | egress gens=127 sources=1088 repairs=534
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=840 symbolsIn=7101 tokens=256 | egress gens=128 sources=1104 repairs=538
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=860 symbolsIn=7201 tokens=245 | egress gens=129 sources=1120 repairs=542
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=869 symbolsIn=7289 tokens=253 | egress gens=130 sources=1136 repairs=546
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=907 symbolsIn=7408 tokens=256 | egress gens=131 sources=1152 repairs=550
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=923 symbolsIn=7581 tokens=256 | egress gens=132 sources=1168 repairs=554
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=934 symbolsIn=7735 tokens=254 | egress gens=133 sources=1184 repairs=558
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=939 symbolsIn=7885 tokens=256 | egress gens=134 sources=1200 repairs=562
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=940 symbolsIn=8037 tokens=251 | egress gens=135 sources=1216 repairs=566
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=944 symbolsIn=8103 tokens=256 | egress gens=136 sources=1232 repairs=570
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=950 symbolsIn=8260 tokens=256 | egress gens=137 sources=1248 repairs=574
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=956 symbolsIn=8386 tokens=255 | egress gens=138 sources=1264 repairs=578
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=982 symbolsIn=8523 tokens=256 | egress gens=139 sources=1280 repairs=582
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=1057 symbolsIn=8679 tokens=252 | egress gens=140 sources=1296 repairs=586
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=1104 symbolsIn=8701 tokens=249 | egress gens=141 sources=1312 repairs=590
+2026/12/27 22:05:20 fec trace: sealed k=16 r=4 more=0 wanted=true held=0 | rebuilt=1181 symbolsIn=8759 tokens=250 | egress gens=142 sources=1328 repairs=594
+2026/12/27 22:05:20 fec trace: sealed k=12 r=4 more=0 wanted=true held=0 | rebuilt=1234 symbolsIn=8802 tokens=247 | egress gens=143 sources=1340 repairs=598
+2026/12/27 22:05:20 fec trace: sealed k=1 r=4 more=1 wanted=true held=0 | rebuilt=1234 symbolsIn=8802 tokens=248 | egress gens=144 sources=1341 repairs=603
+2026/12/27 22:05:20 fec trace: sealed k=1 r=4 more=1 wanted=true held=1 | rebuilt=1234 symbolsIn=8802 tokens=248 | egress gens=145 sources=1342 repairs=608
+2026/12/27 22:05:20 fec trace: sealed k=1 r=4 more=1 wanted=true held=2 | rebuilt=1234 symbolsIn=8802 tokens=248 | egress gens=146 sources=1343 repairs=613
+2026/12/27 22:05:20 fec trace: sealed k=1 r=4 more=1 wanted=true held=3 | rebuilt=1234 symbolsIn=8802 tokens=249 | egress gens=147 sources=1344 repairs=618
+2026/12/27 22:05:20 fec trace: sealed k=1 r=4 more=1 wanted=true held=4 | rebuilt=1234 symbolsIn=8802 tokens=250 | egress gens=148 sources=1345 repairs=623
+2026/12/27 22:05:20 fec trace: sealed k=1 r=4 more=1 wanted=true held=5 | rebuilt=1234 symbolsIn=8802 tokens=250 | egress gens=149 sources=1346 repairs=628
+2026/12/27 22:05:20 fec trace: sealed k=1 r=4 more=1 wanted=true held=6 | rebuilt=1234 symbolsIn=8802 tokens=250 | egress gens=150 sources=1347 repairs=633
+2026/12/27 22:05:20 fec trace: sealed k=1 r=4 more=1 wanted=true held=7 | rebuilt=1234 symbolsIn=8802 tokens=251 | egress gens=151 sources=1348 repairs=638
+2026/12/27 22:05:21 tsubasa-tun stream trace to the exit: probe-bw est 10176.00 pacing 10053.89 Mbit/s (x1.00 for loss; below 0.0% at 0.0% overdriven false, knee 0.00) window 6900 on the path 90 srtt 0s min 0s keep 0s | 1s: sent 0.36 delivered 1.58 Mbit/s | the path lost 660 packets, timeouts 4 repairs 67 resume "" filled true | turns 3611 for packets, 127 for the timer, 142 else; 1278 packets in 0 sends
+2026/12/27 22:05:21 fec trace: decl FEC rides (field 0): ver=2 tries=0 alone=true val=001043a301 (r=16 lossQ16=17315 flags=0x1)
+2026/12/27 22:05:21 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=2141 n=11031 symbolsArrived=8802
+2026/12/27 22:05:21 tsubasa-tun fec: client session 2403428594: inbound loss 26.42% over 3728 symbols, generations ~16 sources -> asking the peer for 16 repairs/gen | egress: 4.23 repairs/gen over 151 generations of 1348 sources (47.3% repair overhead), peer asks 4 | harq: 669 NACK entries sent, 276 repairs answered
+2026/12/27 22:05:21 fec trace: tell() sends a standalone datagram for an unnamed declaration (again 2026-12-27 22:05:21.3063888 +0800 CST m=+13.135872001)
+2026/12/27 22:05:21 fec trace: decl FEC rides (field 0): ver=2 tries=2 alone=false val=001043a301 (r=16 lossQ16=17315 flags=0x1)
+2026/12/27 22:05:21 fec trace: peer FEC cfg r=16 lossQ16=15363 flags=0x1 (keep=false wide=false rest=false harq=true) -> current redundancy 4
+2026/12/27 22:05:21 tsubasa-tun stream dbg2: recv arr top=7706 settled=7707 next=7707 open=0 gone=647 passed=7706 | store base=7706 held=0 | sets=0 | holes=false
+2026/12/27 22:05:21 tsubasa-tun stream dbg2:   stream 1 recvNext=8388608 recvHigh=8388608 segs=0
+2026/12/27 22:05:21 tsubasa-tun stream dbg2: send far=143/144/144 pn=143 listed=0 unacked=0 stripes=0 supply=0 open=false openBrief=false
+2026/12/27 22:05:21 tsubasa-tun stream dbg2: win recvd=8388608 consumed=1154737 recvMax=34610865 peerMax=67108864 free=26320561 window=33554432 | cwnd=6900 inflight=0 loss=0.159
+2026/12/27 22:05:21 tsubasa-tun stream dbg2: recv arr top=7706 settled=7707 next=7707 open=0 gone=647 passed=7706 | store base=7706 held=0 | sets=0 | holes=false
+2026/12/27 22:05:21 tsubasa-tun stream dbg2:   stream 1 recvNext=8388608 recvHigh=8388608 segs=0
+2026/12/27 22:05:21 tsubasa-tun stream dbg2: send far=143/144/144 pn=143 listed=0 unacked=0 stripes=0 supply=0 open=false openBrief=false
+2026/12/27 22:05:21 tsubasa-tun stream dbg2: win recvd=8388608 consumed=1154737 recvMax=34610865 peerMax=67108864 free=26320561 window=33554432 | cwnd=6900 inflight=0 loss=0.159
+2026/12/27 22:05:22 tsubasa-tun stream trace to the exit: probe-bw est 10176.00 pacing 10053.89 Mbit/s (x1.00 for loss; below 0.0% at 0.0% overdriven false, knee 0.00) window 6900 on the path 0 srtt 0s min 0s keep 0s | 1s: sent 0.00 delivered 0.06 Mbit/s | the path lost 13 packets, timeouts 0 repairs 0 resume "" filled true | turns 0 for packets, 1 for the timer, 1 else; 0 packets in 0 sends
+2026/12/27 22:05:25 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=23 n=33 symbolsArrived=8802
+2026/12/27 22:05:28 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:05:31 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:05:34 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:05:37 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:05:39 tsubasa-tun stream dbg2: recv arr top=7706 settled=7707 next=7707 open=0 gone=647 passed=7706 | store base=7706 held=0 | sets=0 | holes=false
+2026/12/27 22:05:39 tsubasa-tun stream dbg2:   stream 1 recvNext=8388608 recvHigh=8388608 segs=0
+2026/12/27 22:05:39 tsubasa-tun stream dbg2: send far=143/144/144 pn=143 listed=0 unacked=0 stripes=0 supply=0 open=false openBrief=false
+2026/12/27 22:05:39 tsubasa-tun stream dbg2: win recvd=8388608 consumed=1154737 recvMax=34610865 peerMax=67108864 free=26320561 window=33554432 | cwnd=199226 inflight=0 loss=0.176
+2026/12/27 22:05:40 tsubasa-tun stream trace to the exit: probe-bw est 10176.00 pacing 10053.89 Mbit/s (x1.00 for loss; below 0.0% at 0.0% overdriven false, knee 0.00) window 199226 on the path 0 srtt 0s min 0s keep 0s | 1s: sent 0.00 delivered 0.00 Mbit/s | the path lost 12 packets, timeouts 0 repairs 0 resume "" filled true | turns 0 for packets, 0 for the timer, 1 else; 0 packets in 0 sends
+2026/12/27 22:05:40 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=7 n=8 symbolsArrived=8802
+2026/12/27 22:05:43 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:05:46 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:05:50 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:05:53 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:05:53 tsubasa-tun fec: client session 2403428594: inbound loss 26.42% over 3728 symbols, generations ~16 sources -> asking the peer for 16 repairs/gen | egress: 0.00 repairs/gen over 0 generations of 0 sources (0.0% repair overhead), peer asks 16 | harq: 669 NACK entries sent, 276 repairs answered
+2026/12/27 22:05:56 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:05:58 tsubasa-tun stream dbg2: recv arr top=7706 settled=7707 next=7707 open=0 gone=647 passed=7706 | store base=7706 held=0 | sets=0 | holes=false
+2026/12/27 22:05:58 tsubasa-tun stream dbg2:   stream 1 recvNext=8388608 recvHigh=8388608 segs=0
+2026/12/27 22:05:58 tsubasa-tun stream dbg2: send far=143/144/144 pn=143 listed=0 unacked=0 stripes=0 supply=0 open=false openBrief=false
+2026/12/27 22:05:58 tsubasa-tun stream dbg2: win recvd=8388608 consumed=1154737 recvMax=34610865 peerMax=67108864 free=26320561 window=33554432 | cwnd=315996 inflight=0 loss=0.173
+2026/12/27 22:05:59 tsubasa-tun stream trace to the exit: probe-bw est 10176.00 pacing 10053.89 Mbit/s (x1.00 for loss; below 0.0% at 0.0% overdriven false, knee 0.00) window 315996 on the path 0 srtt 0s min 0s keep 0s | 1s: sent 0.00 delivered 0.00 Mbit/s | the path lost 0 packets, timeouts 0 repairs 0 resume "" filled true | turns 0 for packets, 0 for the timer, 1 else; 0 packets in 0 sends
+2026/12/27 22:05:59 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=8 n=9 symbolsArrived=8802
+2026/12/27 22:06:03 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:07 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:11 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:11 tsubasa-tun stream dbg2: recv arr top=7706 settled=7707 next=7707 open=0 gone=647 passed=7706 | store base=7706 held=0 | sets=0 | holes=false
+2026/12/27 22:06:11 tsubasa-tun stream dbg2:   stream 1 recvNext=8388608 recvHigh=8388608 segs=0
+2026/12/27 22:06:11 tsubasa-tun stream dbg2: send far=143/144/144 pn=143 listed=0 unacked=0 stripes=0 supply=0 open=false openBrief=false
+2026/12/27 22:06:11 tsubasa-tun stream dbg2: win recvd=8388608 consumed=1154737 recvMax=34610865 peerMax=67108864 free=26320561 window=33554432 | cwnd=1564082 inflight=0 loss=0.173
+2026/12/27 22:06:12 tsubasa-tun stream trace to the exit: probe-bw est 10176.00 pacing 10053.89 Mbit/s (x1.00 for loss; below 0.0% at 0.0% overdriven false, knee 0.00) window 1564082 on the path 0 srtt 0s min 0s keep 0s | 1s: sent 0.00 delivered 0.00 Mbit/s | the path lost 0 packets, timeouts 0 repairs 0 resume "" filled true | turns 0 for packets, 0 for the timer, 1 else; 0 packets in 0 sends
+2026/12/27 22:06:15 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=1 symbolsArrived=8802
+2026/12/27 22:06:19 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:23 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:24 tsubasa-tun stream dbg2: recv arr top=7706 settled=7707 next=7707 open=0 gone=647 passed=7706 | store base=7706 held=0 | sets=0 | holes=false
+2026/12/27 22:06:24 tsubasa-tun stream dbg2:   stream 1 recvNext=8388608 recvHigh=8388608 segs=0
+2026/12/27 22:06:24 tsubasa-tun stream dbg2: send far=143/144/144 pn=143 listed=0 unacked=0 stripes=0 supply=0 open=false openBrief=false
+2026/12/27 22:06:24 tsubasa-tun stream dbg2: win recvd=8388608 consumed=1154737 recvMax=34610865 peerMax=67108864 free=26320561 window=33554432 | cwnd=6900 inflight=0 loss=0.172
+2026/12/27 22:06:25 tsubasa-tun stream trace to the exit: probe-bw est 10176.00 pacing 12567.36 Mbit/s (x1.00 for loss; below 0.0% at 0.0% overdriven false, knee 0.00) window 6900 on the path 0 srtt 0s min 0s keep 0s | 1s: sent 0.00 delivered 0.00 Mbit/s | the path lost 0 packets, timeouts 0 repairs 0 resume "" filled true | turns 0 for packets, 0 for the timer, 1 else; 0 packets in 0 sends
+2026/12/27 22:06:26 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=2 symbolsArrived=8802
+2026/12/27 22:06:29 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:29 tsubasa-tun fec: client session 2403428594: inbound loss 26.42% over 3728 symbols, generations ~16 sources -> asking the peer for 16 repairs/gen | egress: 0.00 repairs/gen over 0 generations of 0 sources (0.0% repair overhead), peer asks 16 | harq: 669 NACK entries sent, 276 repairs answered
+2026/12/27 22:06:33 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:36 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:39 tsubasa-tun stream dbg2: recv arr top=7706 settled=7707 next=7707 open=0 gone=647 passed=7706 | store base=7706 held=0 | sets=0 | holes=false
+2026/12/27 22:06:39 tsubasa-tun stream dbg2:   stream 1 recvNext=8388608 recvHigh=8388608 segs=0
+2026/12/27 22:06:39 tsubasa-tun stream dbg2: send far=143/144/144 pn=143 listed=0 unacked=0 stripes=0 supply=0 open=false openBrief=false
+2026/12/27 22:06:39 tsubasa-tun stream dbg2: win recvd=8388608 consumed=1154737 recvMax=34610865 peerMax=67108864 free=26320561 window=33554432 | cwnd=1137199 inflight=0 loss=0.172
+2026/12/27 22:06:39 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=1 symbolsArrived=8802
+2026/12/27 22:06:40 tsubasa-tun stream trace to the exit: probe-bw est 10176.00 pacing 7540.42 Mbit/s (x1.00 for loss; below 0.0% at 0.0% overdriven false, knee 0.00) window 1137199 on the path 0 srtt 0s min 0s keep 0s | 1s: sent 0.00 delivered 0.00 Mbit/s | the path lost 0 packets, timeouts 0 repairs 0 resume "" filled true | turns 0 for packets, 0 for the timer, 1 else; 0 packets in 0 sends
+2026/12/27 22:06:42 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:45 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:49 fec trace: client ask: r=16 loss=0.2642 symbols=3728 k=16 missing=0 n=0 symbolsArrived=8802
+2026/12/27 22:06:50 tsubasa-tun stream dbg2: recv arr top=7706 settled=7707 next=7707 open=0 gone=647 passed=7706 | store base=7706 held=0 | sets=0 | holes=false
+2026/12/27 22:06:50 tsubasa-tun stream dbg2:   stream 1 recvNext=8388608 recvHigh=8388608 segs=0
+2026/12/27 22:06:50 tsubasa-tun stream dbg2: send far=143/144/144 pn=143 listed=0 unacked=0 stripes=0 supply=0 open=false openBrief=false
+2026/12/27 22:06:50 tsubasa-tun stream dbg2: win recvd=8388608 consumed=1154737 recvMax=34610865 peerMax=67108864 free=26320561 window=33554432 | cwnd=1137199 inflight=0 loss=0.172
+2026/12/27 22:06:50 tsubasa-tun stream dbg3: stripe first=144 k=2 early-out missing==0 (fly=2 got=1 far=144/144/145 pn=145)
+2026/12/27 22:06:50 tsubasa-tun stream dbg3: stripe first=144 k=2 early-out missing==0 (fly=2 got=1 far=144/144/145 pn=145)
+2026/12/27 22:06:50 tsubasa-tun stream dbg3: stripe first=144 k=2 early-out missing==0 (fly=2 got=1 far=144/144/145 pn=156)

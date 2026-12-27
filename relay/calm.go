@@ -107,7 +107,8 @@ func (f FECConfig) wait() time.Duration { return 2*f.flushInterval() + 10*time.M
 // sized by; so many of the peer's last n packets are missing. On a path that has earned it and with no least redundancy set
 // the peer is asked to rest (r is 0) or told it may widen; and nothing but
 // the least is said (r is -1: the peer keeps to what it sends, if that is no
-// less) when none of the peer's symbols has been counted.
+// less) when none of the peer's symbols has been counted and nothing is known
+// to be missing; where packets are missing the asker's own counts size the ask.
 func (f FECConfig) ask(l *link.Link, rest *calm, now time.Time, missing, n uint64) (wire []byte, r int, loss float64, symbols, k int) {
 	minR := f.minR()
 	loss, symbols = l.InboundLossSample()
@@ -120,14 +121,24 @@ func (f FECConfig) ask(l *link.Link, rest *calm, now time.Time, missing, n uint6
 	if level == calmRest {
 		return l.EncodeFecRest(minR), 0, 0, symbols, k
 	}
-	if symbols == 0 {
-		return l.EncodeFecKeep(minR, level == calmWide), -1, 0, 0, k
-	}
 	// How losses arrive matters as much as how many: a burst takes a generation
 	// whole, repairs and all, which independent-loss sizing undercounts.
 	runLen, _ := l.InboundBurst()
+	if symbols == 0 {
+		// The decoder has finalized no generation yet -- early in a bulk
+		// transfer, or while a burst takes whole generations -- so its loss
+		// sample is blind. The asker's own missing/n counts are not: size for
+		// that loss and ask now, rather than saying nothing but the least and
+		// leaving the peer to guess (a whole blast can go by with r=1-3).
+		if n > 0 && missing > 0 {
+			loss = float64(missing) / float64(n)
+			r = f.repairsFor(missing, n, k, runLen)
+			return l.EncodeFecCfg(r, int(loss*1e6)), r, loss, symbols, k
+		}
+		return l.EncodeFecKeep(minR, level == calmWide), -1, 0, 0, k
+	}
 	if r = f.redundancyFor(loss, symbols, k, minR, runLen); k <= link.SparseGen {
-		r = f.repairsFor(missing, n, k)
+		r = f.repairsFor(missing, n, k, runLen)
 	}
 	if level == calmWide {
 		// Sized for the peer's generations as they are, wide ones too: on a
@@ -140,9 +151,11 @@ func (f FECConfig) ask(l *link.Link, rest *calm, now time.Time, missing, n uint6
 // repairsFor is how many repairs a peer that sends little is to add to a generation of k, when so
 // many of its last n packets are missing: for the loss that is likely then. For the worst that a
 // few packets leave possible, one datagram that had come whole over a clean path asked for sixteen
-// repairs to each of a call that began then.
-func (f FECConfig) repairsFor(missing, n uint64, k int) int {
-	return f.redundancyFor(float64(missing+1)/float64(n+2), 0, k, f.minR(), 0)
+// repairs to each of a call that began then. runLen is the mean length of the inbound loss runs
+// (0: losses come singly): what a peer that sends little sends is generations a burst takes whole,
+// repairs and all, and sizing for the independent loss alone asks too few for them.
+func (f FECConfig) repairsFor(missing, n uint64, k int, runLen float64) int {
+	return f.redundancyFor(float64(missing+1)/float64(n+2), 0, k, f.minR(), runLen)
 }
 
 // fecAsk is what an end last asked of its peer: to rest, or r repairs to a
