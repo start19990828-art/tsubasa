@@ -213,8 +213,8 @@ func TestChrome158TLSTemplateReplaysCaptures(t *testing.T) {
 				lines, len(got), len(hello), at, lo, got[lo:min(lo+64, len(got))], lo, line[lo*2:min(lo*2+128, len(line))])
 		}
 	}
-	if lines != 16 {
-		t.Errorf("testdata holds %d captures, the README says sixteen", lines)
+	if lines != 40 {
+		t.Errorf("testdata holds %d captures, the README says forty", lines)
 	}
 }
 

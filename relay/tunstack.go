@@ -28,6 +28,7 @@ import (
 
 	"github.com/AFK-in-RL/tsubasa/ferry"
 	rstream "github.com/AFK-in-RL/tsubasa/internal/stream"
+	"github.com/AFK-in-RL/tsubasa/netstack"
 	"github.com/AFK-in-RL/tsubasa/tun"
 
 	"github.com/sagernet/gvisor/pkg/buffer"
@@ -350,7 +351,7 @@ func (t *tunStack) onFlow(r *tcp.ForwarderRequest) {
 		if rs, ok := str.(*rstream.Stream); ok {
 			far = resetOnWriteErr{str, rs}
 		}
-		ferry.Join(ferry.StackTCP(&wq, ep), far)
+		ferry.Join(netstack.StackTCP(&wq, ep), far)
 		close(stop)
 	}()
 }

@@ -79,7 +79,10 @@ func TestWatchStreamStallResets(t *testing.T) {
 	// what ends it. Reading now would renew the window and let the write go
 	// on, so the offset is left standing while the watch does its work; what
 	// arrived before the reset is read away after, and then the reset itself.
-	time.Sleep(400 * time.Millisecond)
+	// The watch needs the offset to stand still for streamStallWatch over its
+	// ticks, and the offset only stands still once the stream window is used
+	// up: 700 ms leaves the watch room to fire before any read renews it.
+	time.Sleep(700 * time.Millisecond)
 	ss.SetReadDeadline(time.Now().Add(4 * time.Second))
 	buf := make([]byte, 4096)
 	var rerr error
