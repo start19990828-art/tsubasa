@@ -11,10 +11,15 @@
 // (Deadline), and the head moves on to the next packet that is there. For a packet too far ahead
 // for the ring the head gives way until it fits.
 //
-// Sequence numbers are 32-bit and compared modulo 2^32. Buffer is not goroutine-safe.
+// Sequence numbers are 32-bit and compared modulo 2^32. Buffer is not goroutine-safe,
+// except that SetHold and Hold may be called from any goroutine: the hold is the one
+// thing a session adapts from its measurements while packets are being pushed.
 package reorder
 
-import "time"
+import (
+	"sync/atomic"
+	"time"
+)
 
 type slot struct {
 	payload []byte
@@ -28,10 +33,10 @@ type Buffer struct {
 	head  uint32 // next sequence to deliver
 	ring  []slot // the slot of sequence s is ring[s&mask]
 	mask  uint32
-	held  int       // slots filled
-	span  uint32    // the filled slots lie in [head, head+span)
-	since time.Time // when the oldest of the held arrived: the head has been waited for since
-	hold  time.Duration
+	held  int          // slots filled
+	span  uint32       // the filled slots lie in [head, head+span)
+	since time.Time    // when the oldest of the held arrived: the head has been waited for since
+	hold  atomic.Int64 // how long the head is waited for, in nanoseconds (SetHold)
 
 	late      time.Duration        // how long a skipped sequence may still be delivered (0: never)
 	skipped   map[uint32]time.Time // sequences given up on, and when
@@ -51,8 +56,24 @@ func New(start uint32, depth int, hold time.Duration) *Buffer {
 	if hold < time.Millisecond {
 		hold = time.Millisecond
 	}
-	return &Buffer{start: start, head: start, ring: make([]slot, n), mask: uint32(n - 1), hold: hold}
+	b := &Buffer{start: start, head: start, ring: make([]slot, n), mask: uint32(n - 1)}
+	b.hold.Store(int64(hold))
+	return b
 }
+
+// SetHold changes how long the buffer waits for a missing packet at the head,
+// from another goroutine than the one pushing: a session widens the hold as
+// the path's measured loss grows, and the buffer is read where packets arrive.
+// Floors are applied (hold>=1ms), as in New.
+func (b *Buffer) SetHold(hold time.Duration) {
+	if hold < time.Millisecond {
+		hold = time.Millisecond
+	}
+	b.hold.Store(int64(hold))
+}
+
+// Hold is what the buffer waits for a missing packet at the head.
+func (b *Buffer) Hold() time.Duration { return time.Duration(b.hold.Load()) }
 
 // Push offers one inner datagram (seq, payload) that arrived at now, and hands
 // emit the datagrams that are now deliverable, in ascending sequence order: the
@@ -104,14 +125,14 @@ func (b *Buffer) Deadline() time.Time {
 	if b.held == 0 {
 		return time.Time{}
 	}
-	return b.since.Add(b.hold)
+	return b.since.Add(b.Hold())
 }
 
 // Release gives up the packet at the head once its deadline has come, and
 // hands emit what is deliverable then, in order; and so on for the next
 // missing one, if its time has come too. It does nothing before the deadline.
 func (b *Buffer) Release(now time.Time, emit func([]byte)) {
-	for b.held > 0 && now.Sub(b.since) >= b.hold {
+	for b.held > 0 && now.Sub(b.since) >= b.Hold() {
 		first := b.head
 		for !b.ring[first&b.mask].full {
 			first++

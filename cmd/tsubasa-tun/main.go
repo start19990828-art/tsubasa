@@ -74,17 +74,18 @@ func main() {
 	obfsPrefix := flag.String("obfs-prefix", "none", "obfs prefix for this node's egress: none|tls (the peer decodes either, so it need NOT match)")
 	paths := flag.Int("paths", 1, "client: sockets to open to the server, each a path of the one session with a source port of its own. Routers send different source ports over different links, which lose differently: each end measures every path and sends on those that lose least, streams on all that add something. 1 = one path")
 	reorder := flag.Bool("reorder", true, "resequence the received inner stream so path reordering doesn't make the inner TCP false-retransmit (each end, for what it receives; in-order traffic is unaffected)")
-	reorderHold := flag.Duration("reorder-hold", 0, "how long the receiver waits for a missing datagram before giving it up and passing on what is held behind it (0 = the default, 40ms)")
+	reorderHold := flag.Duration("reorder-hold", 0, "how long the receiver waits for a missing datagram before giving it up and passing on what is held behind it (0 = adaptive: the default 40ms on a clean path, widened with the measured inbound loss, up to 250ms)")
 	reorderDepth := flag.Int("reorder-depth", 0, "how many datagrams ahead of a missing one the receiver holds before giving it up without waiting longer (0 = the default, 256; made a power of two)")
 	transport := flag.String("transport", "udp", "wire transport: udp | faketcp | auto. faketcp carries the wire under TCP headers, for paths that discard UDP (Linux as root, or Windows as administrator with WinDivert.dll and WinDivert64.sys beside the executable). auto, on a client, is UDP, and faketcp where it is counted to deliver more (a UDP that loses is tried against it now and then, and one that answers nothing is left at once); on a server it listens on both, which such a client needs.")
 	keepalive := flag.Duration("keepalive", 15*time.Second, "client: keepalive interval (0 disables); under -look quic 27s, unless this is under 15s")
+	pad := flag.String("pad", "", "client: keep the session on the wire at this floor of bits a second whatever the application does (as 200K, 1M): junk datagrams make up what the application sends under it, so an observer sees a flow always there at a steady rate, against traffic analysis of timing and volume (0 or empty = off)")
 	hop := flag.String("hop", "", "client: after about this long (give or take a third) a session that has carried something is left, at its next rest, for a new one, from fresh source ports and with a handshake of its own; the new one serves before the old is let go, and streams go on across it. A session is then a flow of minutes to one port, not of days. 0: never. Unless given, 15m with -look, and never without")
 	metricsAddr := flag.String("metrics", "", "client: serve metrics at this address (JSON at /, Prometheus at /metrics)")
 	idle := flag.Duration("idle", 2*time.Minute, "server: drop sessions idle longer than this")
 	tailRepair := flag.Bool("tail-repair", true, "server, with -streams: send repair packets behind what streams send, ahead of its loss, so that what is lost is rebuilt on arrival; without it repairs go once a loss is found, a round trip later")
 	maxRate := flag.String("max-rate", "", "server: the most the streams sent to clients take on the wire, in bits a second with IP and UDP headers counted, as 100M (k, M, G): the machine's port speed, which the stream rate control then never goes above. Shared by the clients: what one does not use, the others may. What goes as packets is not held to it")
 	connWindow := flag.String("conn-window", "", "server, with -streams: how far a client's streams may run ahead of what is read here, all together, as 32M (K, M, G): what each client's streams may make this server hold; 64M unless set, or a quarter of the memory the server keeps within where that is less. One stream has half of it at the most; over a long, fast path more of it lets one go faster")
-	streams := flag.Bool("streams", false, "server: take TCP connections from clients as reliable streams and open them here, resolving names here too (yamabiko's SOCKS mode uses them when this is on); off, TCP is carried inside the tunnel")
+	streams := flag.Bool("streams", false, "server: take TCP connections from clients as reliable streams and open them here, resolving names here too; client: end TCP at the client with a stack of its own and carry it across as streams, which needs this at the server (yamabiko uses them when the server is on); off, TCP is carried inside the tunnel")
 	gateway := flag.Bool("gateway", false, "server: act as an internet gateway (enable ip_forward + NAT the tunnel subnet; auto-reverted on exit)")
 	multi := flag.Bool("multi", false, "server: serve many clients over one TUN, demuxed by inner address (each client needs a distinct tun-addr)")
 	peersPath := flag.String("peers", "", "server: file giving each client a password of its own and the inner addresses it may use (one [name] section each: password, ips); implies -multi. Without it every client shares the one password, and any of them can take over another's inner address. With it, the shared password may be left out, and then only the listed clients are served")
@@ -95,9 +96,12 @@ func main() {
 	via := flag.String("via", "", "client: reach the server through a chain of relays that carries the session: the address(es) of the chain's first relay, comma-separated for failover, in place of -server. The session is with the server at the chain's end (its -carry-listen), under -password, and no relay reads it or passes for the client. What is set for the wire (-fec, -obfs, -look, -transport, -paths, -window, -cc) is then for the hop to the first relay, under -via-password")
 	viaPassword := flag.String("via-password", "", "client: the password of the chain's first relay (prefer TSUBASA_VIA_PASSWORD)")
 	routes := flag.String("routes", "", "client: route these CIDRs through the tunnel, comma-separated (auto-reverted; '0.0.0.0/0' = full tunnel, pins the server IPs via the old gateway first; IPv6 ones too, '::/0' for all of it)")
+	dns := flag.String("dns", "", "client: the resolver inside the tunnel that UDP DNS queries are hijacked to: an address, or address:port. Empty (default): the server's own address in the tunnel, the first of the -tun-addr subnet -- the server answers them there and forwards them to its own way out to resolution. off: no hijacking, DNS goes as the routes say")
+	dnsUpstream := flag.String("dns-upstream", "", "server: what the DNS forwarder on the server's tunnel address forwards queries to, comma-separated address[:port] (default 9.9.9.9:53,223.5.5.5:53): the server's own way out to resolution, not the clients'. Pick ones this server can reach: a resolver that cannot be reached keeps the tunnel's own loop of queries turning")
 	linkFor := flag.String("link", "", "server: print what the clients of a server with these settings paste into yamabiko, and exit: a tsubasa:// link with its address, password and disguise and the client's address in the tunnel, or one for each client of -peers. The value is where clients reach the server, HOST, or HOST:PORT where that is another port than -listen has")
 	password := flag.String("password", "", "PSK password (prefer TSUBASA_PASSWORD env)")
 	verbose := flag.Bool("v", false, "verbose logging")
+	profile := flag.String("profile", "", "named preset of the common flags for this program's job: lossy (FEC with HARQ, 4 paths, reordering), censored (obfuscation with a TLS prefix, autotuned, sessions left every so often), realtime (FEC without HARQ's late rebuilds, a short reorder hold, 2 paths), cheap (loose FEC target, 2 paths, no reordering). Flags given here and a config file's keys win; a profile sets only what was left alone")
 	for _, f := range retiredFlags {
 		_ = flag.String(f, "", "")
 	}
@@ -109,6 +113,7 @@ func main() {
 		return
 	}
 
+	before := relay.FlagValues(flag.CommandLine)
 	if *cfgPath != "" {
 		d, err := conf.ParseFile(*cfgPath)
 		if err != nil {
@@ -117,6 +122,9 @@ func main() {
 		if err := conf.ApplyToFlags(flag.CommandLine, d, func(f string, a ...any) { log.Printf("tsubasa-tun: config: "+f, a...) }); err != nil {
 			log.Fatalf("tsubasa-tun: %v", err)
 		}
+	}
+	if err := relay.ApplyProfile(flag.CommandLine, *profile, relay.ChangedFlags(before, flag.CommandLine)); err != nil {
+		log.Fatalf("tsubasa-tun: %v", err)
 	}
 
 	if err := validateTransportFlags(*mode, *transport); err != nil {
@@ -193,6 +201,9 @@ func main() {
 			log.Fatalf("tsubasa-tun: -hop: %v", err)
 		}
 		cfg.LookName = *lookName
+		if cfg.PadRate, err = relay.ParseRate(*pad); err != nil {
+			log.Fatalf("tsubasa-tun: -pad: %v", err)
+		}
 	} else {
 		cfg.Streams = *streams
 		cfg.ClientToClient = *clientToClient
@@ -208,6 +219,24 @@ func main() {
 	if *verbose {
 		cfg.Logger = log.New(os.Stderr, "tsubasa-tun ", log.LstdFlags|log.Lmsgprefix)
 		cfg.Calib.Logger = cfg.Logger
+	}
+	// DNS hijacking: UDP DNS queries read from the TUN go to a resolver inside
+	// the tunnel -- by default the server's own address in it, which a server of
+	// this build answers with its forwarder (dns.go).
+	switch *dns {
+	case "off":
+	case "":
+		if v4, _, err := netcfg.TunAddrs(*tunAddr); err == nil && v4.IsValid() {
+			if r := netip.AddrPortFrom(v4.Masked().Addr().Next(), 53); r.Addr() != v4.Addr() {
+				cfg.DNS = r
+			}
+		}
+	default:
+		a, err := parseDNSAddr(*dns)
+		if err != nil {
+			log.Fatalf("tsubasa-tun: -dns: %v", err)
+		}
+		cfg.DNS = a
 	}
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("tsubasa-tun: %v", err)
@@ -284,6 +313,26 @@ func main() {
 	}
 	if *mode == "server" {
 		heedMemory()
+		if *dns != "" && *dns != "off" {
+			log.Printf("tsubasa-tun: -dns is for -mode client; the server answers its tunnel address's DNS with its forwarder whatever -dns says")
+		}
+		var dnsUp []netip.AddrPort
+		if *dnsUpstream != "" {
+			for _, s := range strings.Split(*dnsUpstream, ",") {
+				if s = strings.TrimSpace(s); s == "" {
+					continue
+				}
+				a, err := parseDNSAddr(s)
+				if err != nil {
+					log.Fatalf("tsubasa-tun: -dns-upstream: %v", err)
+				}
+				dnsUp = append(dnsUp, a)
+			}
+		}
+		var dnsAddr netip.Addr
+		if v4, _, err := netcfg.TunAddrs(*tunAddr); err == nil && v4.IsValid() {
+			dnsAddr = v4.Addr()
+		}
 		if cfg.ConnWindow == 0 {
 			cfg.ConnWindow = uint64(min(64<<20, debug.SetMemoryLimit(-1)/4))
 		}
@@ -320,11 +369,11 @@ func main() {
 			log.Printf("tsubasa-tun server: the last hop of chains that carry sessions comes to %s", last.LocalAddr())
 		}
 		if !*streams {
-			relay.WarnPackets("tsubasa-tun", "this server was started without -streams", "add -streams (streams = true in a config file), and use yamabiko at the other end")
+			relay.WarnPackets("tsubasa-tun", "this server was started without -streams", "add -streams (streams = true in a config file), and use yamabiko or a tsubasa-tun client with -streams at the other end")
 		}
 		err := runTunServer(ctx, dev, cfg, tunServerOptions{
 			listen: *listen, transport: *transport, idle: *idle, gateway: *gateway,
-			tunSubnet: tunSubnet, multi: *multi,
+			tunSubnet: tunSubnet, multi: *multi, dns: dnsAddr, dnsUpstream: dnsUp,
 		})
 		if err != nil && !errors.Is(err, context.Canceled) {
 			log.Fatalf("tsubasa-tun: %v", err)
@@ -336,7 +385,9 @@ func main() {
 	if *server == "" && relays == nil {
 		log.Fatal("tsubasa-tun: -server is required in client mode (or -via, through a chain of relays)")
 	}
-	relay.WarnPackets("tsubasa-tun", "tsubasa-tun has none as a client, whatever the server takes", "use yamabiko here, and -streams at the server")
+	if !*streams {
+		relay.WarnPackets("tsubasa-tun", "the client carries TCP inside the tunnel, whatever the server takes", "add -streams here (and at the server), and TCP ends at this machine and crosses as streams; yamabiko is the other way to take them")
+	}
 	cfg.Calibrate = *calibrate
 	cfg.Calib.DiscoverMTU = *pmtu
 	if *report > 0 {
@@ -374,11 +425,19 @@ func main() {
 		hop, inner := cfg, cfg
 		hop.PSK = chainKey
 		inner.MaxWire, _ = relay.CarriedSizes(cfg.MaxWire)
-		conn = relay.NewTunClientVia(dev, relays, hop, inner, *keepalive)
+		if *streams {
+			conn = relay.NewTunClientViaStacked(dev, relays, hop, inner, *keepalive)
+		} else {
+			conn = relay.NewTunClientVia(dev, relays, hop, inner, *keepalive)
+		}
 		servers = relays // the routes keep what goes to the relay outside the tunnel
 		log.Printf("tsubasa-tun client: through the chain at %v, the session its own", relays)
 	} else {
-		conn = relay.NewTunClient(dev, servers, cfg, *keepalive)
+		if *streams {
+			conn = relay.NewTunClientStacked(dev, servers, cfg, *keepalive)
+		} else {
+			conn = relay.NewTunClient(dev, servers, cfg, *keepalive)
+		}
 	}
 	log.Printf("tsubasa-tun client: %s <-> %v", dev.Name(), servers)
 	if err := conn.Start(ctx); err != nil {
@@ -413,10 +472,23 @@ type tunServerOptions struct {
 	listen, transport, tunSubnet string
 	idle                         time.Duration
 	gateway, multi               bool
+	dns                          netip.Addr       // the server's own TUN address: its DNS forwarder binds there
+	dnsUpstream                  []netip.AddrPort // what the forwarder forwards to (none: 8.8.8.8, 1.1.1.1)
 }
 
 func runTunServer(ctx context.Context, dev *tun.Device, cfg relay.Config, opts tunServerOptions) error {
 	cfg.Idle = opts.idle
+	if opts.dns.IsValid() {
+		stop, err := relay.RunDNSForwarder(opts.dns, opts.dnsUpstream, func(f string, a ...any) {
+			log.Printf("tsubasa-tun: "+f, a...)
+		})
+		if err != nil {
+			log.Printf("tsubasa-tun: the DNS forwarder on %s:53 did not start: %v (clients that hijack their DNS to this server will not be answered here)", opts.dns, err)
+		} else {
+			defer stop()
+			log.Printf("tsubasa-tun: DNS forwarder on %s:53", opts.dns)
+		}
+	}
 	if opts.gateway {
 		revert, err := netcfg.SetupGateway(opts.tunSubnet)
 		if err != nil {
@@ -451,6 +523,19 @@ func validateTransportFlags(mode, transport string) error {
 		return fmt.Errorf("invalid -transport %q (want udp, faketcp, or auto)", transport)
 	}
 	return nil
+}
+
+// parseDNSAddr is an address or address:port for a DNS flag, port 53 when not
+// given.
+func parseDNSAddr(s string) (netip.AddrPort, error) {
+	if ap, err := netip.ParseAddrPort(s); err == nil {
+		return ap, nil
+	}
+	a, err := netip.ParseAddr(s)
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
+	return netip.AddrPortFrom(a, 53), nil
 }
 
 // chainPSK is the key of a chain's hop from its password: the flag's, or the

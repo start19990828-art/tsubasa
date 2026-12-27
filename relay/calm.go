@@ -123,7 +123,10 @@ func (f FECConfig) ask(l *link.Link, rest *calm, now time.Time, missing, n uint6
 	if symbols == 0 {
 		return l.EncodeFecKeep(minR, level == calmWide), -1, 0, 0, k
 	}
-	if r = f.redundancyFor(loss, symbols, k, minR); k <= link.SparseGen {
+	// How losses arrive matters as much as how many: a burst takes a generation
+	// whole, repairs and all, which independent-loss sizing undercounts.
+	runLen, _ := l.InboundBurst()
+	if r = f.redundancyFor(loss, symbols, k, minR, runLen); k <= link.SparseGen {
 		r = f.repairsFor(missing, n, k)
 	}
 	if level == calmWide {
@@ -139,7 +142,7 @@ func (f FECConfig) ask(l *link.Link, rest *calm, now time.Time, missing, n uint6
 // few packets leave possible, one datagram that had come whole over a clean path asked for sixteen
 // repairs to each of a call that began then.
 func (f FECConfig) repairsFor(missing, n uint64, k int) int {
-	return f.redundancyFor(float64(missing+1)/float64(n+2), 0, k, f.minR())
+	return f.redundancyFor(float64(missing+1)/float64(n+2), 0, k, f.minR(), 0)
 }
 
 // fecAsk is what an end last asked of its peer: to rest, or r repairs to a

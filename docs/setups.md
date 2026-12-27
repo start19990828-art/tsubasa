@@ -48,8 +48,18 @@ TSUBASA_PASSWORD='a long random secret' \
 TCP connections; an exit wants both. (One older than 312.25 needs `-obfs` too,
 where its clients obfuscate.) `-multi` takes more than one client, each with a
 `tun-addr` of its own (yamabiko picks one when a link is pasted into it), or list
-them with a password each in a `-peers` file. Without it two clients take turns,
-and answers to UDP go to the wrong one.
+them with a password each in a `-peers` file. Without it two clients take turns
+over the same addresses: an address stays with the client that holds it while
+she answers, then follows whichever sends from it next, and answers to UDP go
+to the wrong one.
+
+A server of this build answers DNS on its own tunnel address: the clients'
+hijacked UDP queries go there, and the server forwards them to its own way out
+to resolution (`-dns-upstream`, 9.9.9.9 and 223.5.5.5 unless given -- pick
+ones this server can reach; one that cannot be reached keeps the tunnel's own
+loop of queries turning). Clients hijack their DNS to the server's tunnel
+address by default; `-dns ADDRESS[:PORT]` names another resolver in the tunnel,
+`-dns off` leaves DNS to the routes.
 
 What a client pastes into yamabiko's panel, the same command prints with
 `-link server.example` added, the address the server is reached at: one

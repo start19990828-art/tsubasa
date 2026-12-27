@@ -15,8 +15,12 @@ that they matter.
    themselves, or a compromised client/exit host. Endpoint security is assumed.
    One exception is defended: among several clients of one `tsubasa-tun`
    server, a client holding only *its own* key (`-peers`) cannot receive
-   another client's traffic. Clients sharing one password still can — a packet
-   sent from another's inner address takes over its replies.
+   another client's traffic, and its inner addresses are bound to it. Clients
+   sharing one password are partly defended: an inner address stays with the
+   session that holds it while that session answers the server's questions, so
+   a packet sent from another's address does not take its replies over while
+   she is there — but once she is silent, the address follows whichever of
+   them sends from it next.
 
 ## Assets
 
@@ -46,7 +50,15 @@ that they matter.
 
 - **Traffic-analysis correlation** (packet timing/volume, flow start/stop). The
   AEAD hides content, not the shape. A global observer correlating client and
-  exit flows is out of scope. No cover traffic / constant-rate padding.
+  exit flows is out of scope. What is defended: constant-rate padding (`-pad`,
+  the client's) keeps the session on the wire at a floor of bits a second
+  whatever the application does — junk datagrams make up what the application
+  sends under it, so there is no silence to mark an idle tunnel and no on/off
+  pattern to correlate with someone else's; the junk goes through the session's
+  own encoding (FEC, path choice, obfuscation and look), and the far end drops
+  it. It hides the tunnel's volume and timing profile, not the site's: what the
+  floor is set to is yours to choose, and heavy application traffic rides over
+  it unchanged.
 - **`ModeTLS` is a record header and no more.** It gives each datagram the
   *header* of a TLS record; there is no TLS handshake behind it.
 - **fake-TCP is a header-rewrite transport, not kernel TCP.** It is meant to get
@@ -61,13 +73,18 @@ that they matter.
 - **Custom handshake.** The X25519+HKDF+AEAD handshake is hand-rolled, not a
   reviewed construction (Noise). It has PFS (ephemeral keys) and the replay/
   timestamp defenses above, but **it has not had a cryptographic review** —
-  recommended before trusting it widely. (`crypto`.)
+  recommended before trusting it widely. The full review material — formal
+  message breakdown, Noise mapping, security properties, ML-KEM hybrid
+  boundaries, and every weakness found in the audit with its place in the
+  code — is in [docs/handshake-review.md](docs/handshake-review.md). (`crypto`.)
 - **AES-256-GCM of the project's own, on some processors.** With wide AES
   and carry-less multiply instructions (VAES and VPCLMULQDQ: Intel from Ice
   Lake, 2019, and AMD from Zen 3, 2020), packets are sealed and opened by
   assembly written here (`internal/vaes`), not by the Go standard library,
   which has no code for them. It is tested against the standard library's, byte for byte, and has
-  had no outside review. Build with `-tags purego` to have the standard
+  had no outside review; the side-channel audit of it — what the assembly
+  does with secret material, and what is left — is in
+  [docs/vaes-audit.md](docs/vaes-audit.md). Build with `-tags purego` to have the standard
   library's everywhere; the two speak to each other.
 - **DNS leaks (mode-dependent).** yamabiko's TUN mode hands the TUN adapter
   the resolvers given in `dns`, reached through the tunnel. That is not
@@ -75,7 +92,7 @@ that they matter.
   resolvers stay, and yamabiko logs it), and Windows may still ask another
   adapter's resolver when the tunnel's do not answer. A resolver the
   application picks itself (a LAN address, or one in the ranges
-  `route.domestic` keeps outside the tunnel) is reached directly. `tsubasa-tun` configures no DNS.
+  `route.domestic` keeps outside the tunnel) is reached directly. `tsubasa-tun` hijacks DNS by default: every UDP query read from the TUN goes to a resolver inside the tunnel (the server's own address by default; `-dns` changes or turns it off), and the server answers it there, forwarding to the server's own way out to resolution (`-dns-upstream`). TCP DNS to port 53 is hijacked the same way: the connection ends at the client (or, where the client ends TCP with a stack of its own, the stream is steered to the tunnel resolver), and the server's forwarder answers it over TCP as the resolver asked. IPv6 DNS queries are hijacked to the same resolver, answered over IPv6 from the address the application asked.
   The `smart` app bucket steers its apps' DNS to `apps.smart-dns` through the
   tunnel. The proxy resolves domains through the tunnel too, with Go's own
   resolver over a connection inside it (`apps.smart-dns`): the system's
@@ -102,8 +119,8 @@ that they matter.
   older server, keep theirs up. What goes behind the hello of a flow that comes
   back is under the session's keys, a day old at the most, and a recorded one is
   refused as a replay.
-  The ClientHello is a capture of one browser version and must be renewed as
-  browsers change. The server name in it is readable on the path, as a
+  The ClientHello is drawn at random from a library of browser captures (Chrome
+  158, and the 159s of Chrome and Edge) and must be renewed as browsers change. The server name in it is readable on the path, as a
   browser's is: if that name is blocked there, so is the session.
 - **The look's relay is bounded, not harmless.** A server forwards
   strangers' QUIC flights to the site it was given, or else to the one a

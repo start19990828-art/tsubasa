@@ -229,17 +229,23 @@ func (s *Server) registerHub(ss *serverSession, clientPkt []byte) {
 }
 
 // route has the hub send what is for inner address ip to ss, if ss does not
-// hold the address yet.
+// hold the address yet. A session that sends from an address another live
+// session has does not take it from her: she is asked whether she is there,
+// as in reclaim, and keeps the address while she answers -- what ss sends from
+// it still goes to the tunnel, only the replies stay with her until she is
+// gone. That is what keeps clients of one shared password from reading each
+// other's traffic with a single packet.
 func (s *Server) route(ss *serverSession, ip netip.Addr) {
 	if ss.addInner(ip) {
-		s.hub.register(ip, ss, s.deliverTo(ss))
+		s.hub.reclaim(ip, ss, s.deliverTo(ss))
 	}
 }
 
 // holds takes a client's word for the inner addresses of one family it
-// holds, those its key may have: the hub sends it what is for them from now,
-// whoever had them, and no longer what is for one it said before and does
-// not say now.
+// holds, those its key may have: the hub sends it what is for them from now --
+// whoever had them, unless one is still there and answers for them, as in
+// reclaim -- and no longer what is for one it said before and does not say
+// now.
 func (s *Server) holds(ss *serverSession, said []netip.Prefix, six bool) {
 	word := s.keys.taken(s.cfg, ss.key, said)
 	var gone []netip.Addr
@@ -253,7 +259,7 @@ func (s *Server) holds(ss *serverSession, said []netip.Prefix, six bool) {
 	deliver := s.deliverTo(ss)
 	for _, a := range word {
 		if hasAddr(held, a) {
-			s.hub.register(a, ss, deliver)
+			s.hub.reclaim(a, ss, deliver)
 		}
 	}
 }

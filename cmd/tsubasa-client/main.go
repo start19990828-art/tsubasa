@@ -50,18 +50,23 @@ func main() {
 	transport := flag.String("transport", "udp", "wire transport: udp | faketcp | auto. faketcp carries the wire under TCP headers, for paths that discard UDP (Linux as root, or Windows as administrator with WinDivert.dll and WinDivert64.sys beside the executable); auto is UDP, and faketcp where it is counted to deliver more: the server has to listen with auto too.")
 	paths := flag.Int("paths", 1, "sockets to open to the server, each a path of the one session with a source port of its own. Routers send different source ports over different links, which lose differently: each end measures every path and sends on those that lose least. 1 = one path")
 	reorder := flag.Bool("reorder", true, "resequence received DATA so path reordering does not false-trigger retransmits in an inner TCP tunnel")
-	reorderHold := flag.Duration("reorder-hold", 0, "how long the receiver waits for a missing datagram before giving it up and passing on what is held behind it (0 = the default, 40ms)")
+	reorderHold := flag.Duration("reorder-hold", 0, "how long the receiver waits for a missing datagram before giving it up and passing on what is held behind it (0 = adaptive: the default 40ms on a clean path, widened with the measured inbound loss, up to 250ms)")
 	reorderDepth := flag.Int("reorder-depth", 0, "how many datagrams ahead of a missing one the receiver holds before giving it up without waiting longer (0 = the default, 256; made a power of two)")
 	keepalive := flag.Duration("keepalive", 15*time.Second, "keepalive interval (0 to disable); under -look quic 27s, unless this is under 15s")
+	pad := flag.String("pad", "", "client: keep the session on the wire at this floor of bits a second whatever the application does (as 200K, 1M): junk datagrams make up what the application sends under it, so an observer sees a flow always there at a steady rate, against traffic analysis of timing and volume (0 or empty = off)")
 	hop := flag.String("hop", "", "after about this long (give or take a third) a session that has carried something is left, at its next rest, for a new one, from fresh source ports and with a handshake of its own; the new one serves before the old is let go, and streams go on across it. A session is then a flow of minutes to one port, not of days. 0: never. Unless given, 15m with -look, and never without")
 	metricsAddr := flag.String("metrics", "", "serve metrics at this address (e.g. 127.0.0.1:9300; JSON at /, Prometheus at /metrics)")
 	password := flag.String("password", "", "PSK password (prefer TSUBASA_PASSWORD env)")
 	verbose := flag.Bool("v", false, "verbose logging")
+	profile := flag.String("profile", "", "named preset of the common flags for this program's job: lossy (FEC with HARQ, 4 paths, reordering), censored (obfuscation with a TLS prefix, autotuned, sessions left every so often), realtime (FEC without HARQ's late rebuilds, a short reorder hold, 2 paths), cheap (loose FEC target, 2 paths, no reordering). Flags given here win; a profile sets only what was left alone")
 	showVersion := flag.Bool("version", false, "print the version and the wire protocol it speaks, and exit")
 	flag.Parse()
 	if *showVersion {
 		version.Print("tsubasa-client")
 		return
+	}
+	if err := relay.ApplyProfile(flag.CommandLine, *profile, nil); err != nil {
+		log.Fatalf("tsubasa-client: %v", err)
 	}
 
 	if *server == "" {
@@ -82,6 +87,10 @@ func main() {
 	every, err := relay.ParseHop(*hop)
 	if err != nil {
 		log.Fatalf("tsubasa-client: -hop: %v", err)
+	}
+	padRate, err := relay.ParseRate(*pad)
+	if err != nil {
+		log.Fatalf("tsubasa-client: -pad: %v", err)
 	}
 
 	listenAddr, err := net.ResolveUDPAddr("udp", *listen)
@@ -128,8 +137,9 @@ func main() {
 		Transport:   *transport,
 		Reorder:     *reorder,
 		ReorderHold: *reorderHold, ReorderDepth: *reorderDepth,
-		Paths: *paths,
-		Hop:   every,
+		Paths:   *paths,
+		Hop:     every,
+		PadRate: padRate,
 	}
 	cfg.Calib.DiscoverMTU = *pmtu
 	if *report > 0 {

@@ -25,6 +25,7 @@ func (s *Server) tend(ctx context.Context, ss *serverSession) {
 	}
 	say(ss.asker.begin(l, "", nil))
 	var paths pathLog
+	var holdAt time.Time // when the reorder hold was last adapted to the measured loss
 	for {
 		now := time.Now()
 		if prev := ss.after.Swap(nil); prev != nil {
@@ -32,6 +33,7 @@ func (s *Server) tend(ctx context.Context, ss *serverSession) {
 		}
 		say(l.Round(now)...)
 		say(ss.asker.round(l, now))
+		adaptHold(l, ss.rb, s.cfg.ReorderHold, &holdAt, now)
 		if n := l.Vanished(); n > 0 {
 			s.cfg.logf("session %d: nothing of about %d bytes arrives at the client, and other lengths do", l.ID(), n)
 			for range 3 { // one of them, so that the client looks for what else does not (calib)
@@ -59,6 +61,7 @@ func (c *Client) tend(ctx context.Context) {
 	a := asker{cfg: c.cfg, who: "client"}
 	var stand pathLog
 	var on *link.Link
+	var holdAt time.Time // when the reorder hold was last adapted to the measured loss
 	for {
 		changed := c.changed.Next()
 		c.mu.Lock()
@@ -92,6 +95,7 @@ func (c *Client) tend(ctx context.Context) {
 			if line := stand.news(l, now); line != "" {
 				c.cfg.logf("paths (* carries traffic): %s", line)
 			}
+			adaptHold(l, c.rb.Load(), c.cfg.ReorderHold, &holdAt, now)
 			due, paths = l.Alarm(), l.PathNews()
 		}
 		select {

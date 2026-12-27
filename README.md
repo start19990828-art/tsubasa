@@ -21,11 +21,12 @@ adapter, split routing and a desktop panel.
 
 > [!IMPORTANT]
 > **For speed, TCP has to go as streams, and that takes two things at once:
-> [yamabiko](https://github.com/AFK-in-RL/yamabiko) at your end, and `tsubasa-tun` started
-> with `-streams` at the server.** With one of the two missing everything
-> still works, but TCP goes packet by packet: the log then says
-> `PACKET MODE, NOT STREAMS`, in red (not in releases up to 310.29). Of
-> 100 Mbit/s, with 5 % of the packets lost, a download gets 10 to 64 that way,
+> a client that ends TCP at your end — [yamabiko](https://github.com/AFK-in-RL/yamabiko),
+> or `tsubasa-tun` started with `-streams` as a client, which runs a TCP/IP stack
+> of its own — and `tsubasa-tun` started with `-streams` at the server.** With one
+> of the two missing everything still works, but TCP goes packet by packet: the
+> log then says `PACKET MODE, NOT STREAMS`, in red (not in releases up to 310.29).
+> Of 100 Mbit/s, with 5 % of the packets lost, a download gets 10 to 64 that way,
 > by the kind of TCP the far side sends with, and 88 as streams.
 > [When it is slow](docs/setups.md#when-it-is-slow) says how to tell which you
 > have.
@@ -153,7 +154,9 @@ sudo tools/lossbench/lossbench.sh ./tsubasa-tun ./yamabiko
   gateway, and serves up to 64 clients, each with a password and addresses
   of its own, who reach each other where the server says so
   (`-client-to-client`).
-- **Carries TCP as streams instead of packets** (`-streams` on the VPN server).
+- **Carries TCP as streams instead of packets** (`-streams` on the VPN server,
+  and as a client on `tsubasa-tun`, which then ends TCP at the client with a
+  stack of its own).
   TCP inside a tunnel puts one retransmitting layer on top of another. With
   streams, a connection ends at the client, crosses the tunnel as a reliable
   stream paced by the rate the path was measured to carry, and is opened again
@@ -342,7 +345,8 @@ builds release archives.
   Mac as root, and yamabiko's adapter mode has run there end to end;
   `tsubasa-tun` itself has not been run on a Mac. A Mac is a client: there
   is no `-gateway` there.
-- **Streams are used by yamabiko**, not by `tsubasa-tun` as a client, and
+- **Streams are used by yamabiko, and by `tsubasa-tun` as a client started with
+  `-streams`** (which then ends TCP at the client with a stack of its own), and
   carry TCP: UDP stays in packets, where error correction protects it, unless
   yamabiko is told otherwise.
 

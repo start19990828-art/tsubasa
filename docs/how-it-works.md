@@ -129,7 +129,10 @@ generation-based random linear code over GF(256):
   repairs per generation that leave at most `-fec-target` (default 0.1 %) of
   datagrams unrecovered, for the generation sizes actually in flight, with the
   loss estimate raised to a one-sided 95 % confidence bound while it rests on
-  few samples. This follows the streaming-FEC direction in the recent
+  few samples. And for the **runs** losses come in: the receiver measures the
+  mean length of its inbound loss runs, and sizes for a Markov channel of that
+  run length, a burst taking a generation's whole span at once (see *What it
+  measured*). This follows the streaming-FEC direction in the recent
   literature (e.g. Tambur, NSDI '23; Tetrys, RFC 9407) rather than fixed block FEC.
 - On a path that has **lost nothing for long**, repairs are sent only where
   they cost little (`-fec-min 0`, the default). An end that has had 3001
@@ -189,15 +192,41 @@ two builds interleaved, 200-byte datagrams, after an 8 s warm-up (the first
 seconds of a session, before the loss estimate settles, lose more). At 1–12 %
 independent loss the residual fell from 0.10–4.2 % to 0.015–0.075 %, inside the
 0.1 % target at every level, for 6–30 % more wire bytes; at 8 % loss, 3.1 % →
-0.023 % for 321 → 401 bytes per datagram. Bursty loss stays out of reach of
-block FEC alone: a Gilbert-Elliott channel losing ~21 % in bursts went from
-12–13 % to 3.4–3.8 %. On two real international paths (1000 pps, four
-interleaved rounds each, 1.7–5.5 % loss on the wire) the tunnel's residual went
-from 1.0–1.9 % to 0.2–1.05 % and from 1.3–3.4 % to 0.3–1.05 %, only 2.5–3.5×
-less. Real loss comes in runs — up to six times as often as independent loss
-would give, and up to 14 datagrams long — and it varies from second to second;
-sizing for independent loss covers neither. So the target holds for independent
-loss, not yet on real paths.
+0.023 % for 321 → 401 bytes per datagram. Bursty loss stayed out of reach of
+block FEC sized for independent loss: a Gilbert-Elliott channel losing ~21 % in
+bursts went from 12–13 % to 3.4–3.8 %. On two real international paths (1000
+pps, four interleaved rounds each, 1.7–5.5 % loss on the wire) the tunnel's
+residual went from 1.0–1.9 % to 0.2–1.05 % and from 1.3–3.4 % to 0.3–1.05 %,
+only 2.5–3.5× less. Real loss comes in runs — up to six times as often as
+independent loss would give, and up to 14 datagrams long — and it varies from
+second to second.
+
+**Sizing for the runs.** The receiver now measures how losses arrive, not only
+how many: every generation it counts contributes its runs of consecutive lost
+symbols to a rolling sample (a run crossing a generation boundary counts once —
+consecutive generations are consecutive on the wire). The redundancy asked of
+the peer is sized for a two-state Markov channel calibrated to the same mean
+loss and that mean run length, where the independent model's binomial tail is
+not: a burst landing inside a generation takes its whole span at once, repairs
+and all, which the independent tail's thin lower tail badly undercounts. On the
+measured channel shapes, at a 0.1 % target and generations of 16: at 8 % loss
+in runs of 6 the independent sizing asked 6 repairs and left 0.04 % under the
+runs (it happened to stay inside target there); the burst sizing asks 34. At
+21 % in runs of 8 — the Gilbert-Elliott shape above — independent sizing asks
+13 and leaves 5.4 %, the burst sizing asks 60 and leaves 0.03 % (simulated over
+300 000 generations of the calibrated chain, `internal/fec/burst_test.go`).
+On a real path the ask is capped at the generation size, as it always was: at
+8 % in runs of 6 it goes from 6 to the cap of 16, roughly tripling the
+redundancy and taking the residual with it; HARQ closes what a cap leaves. The
+real-path numbers above were measured before burst sizing and have not been
+re-run on those international paths. What a real bursty path does with the
+burst sizing is verified on real sockets: `tools/lossbench` runs the whole
+stack — client, server, echo — over a virtual wire with the Gilbert-Elliott
+shape itself (21 % loss in runs of 8 on average, one chain per direction),
+1000 pps of 1200-byte datagrams, 20 s per arm, run twice. The adaptive ask
+ramps to the cap of 16 and the round trip's loss goes from 39 % (FEC off) to
+15 % with the burst sizing alone — the cap leaves what the simulation says it
+leaves — and to 0.4–0.6 % with HARQ on top of it.
 
 Retransmitted repairs close most of what remained on real paths. With one build
 and three arms interleaved — FEC alone, HARQ, and HARQ with a looser 1 % first-shot
@@ -242,6 +271,13 @@ given up on — one the path held back, or one FEC or HARQ rebuilt once its repa
 arrived — is still delivered, once, up to a second late: to the transport inside,
 late beats never. It is **receiver-local** — no server change and no negotiation
 — and in-order traffic is untouched.
+
+The hold is not fixed when it is left to the default (`-reorder-hold` 0, the
+usual): each end widens it with its own measured inbound loss, every point of
+loss adding 4 ms up to 250 ms, because on a lossy path what is missing is
+rebuilt by a repair that takes a round trip or more to come, and a gap held
+open for it costs the inner TCP less than a hole given up on. `-reorder-hold`
+pins the hold and turns the widening off.
 
 The hold is not free when packets are lost: every packet behind a lost one
 waits, at each end, until the gap is given up. Measured in network namespaces
@@ -742,6 +778,34 @@ the shape of a session's first round trips --
 about fifty short datagrams within a round trip of the first -- and the volume
 and timing of what the tunnel carries.
 
+## Cover traffic
+
+*Options: `-pad RATE` (the client), as `200K` or `1M` bits a second; 0 or empty = off. A config key `pad` where the binary reads one.*
+
+Obfuscation hides the bytes and sizes, but an idle tunnel is still silent, and a
+transfer still bursts: the on/off pattern of a session is itself a signature,
+and one an observer can correlate with another flow's. `-pad` fills the silence.
+The session keeps a floor of bits a second on the wire whatever the application
+does: every 100 ms the client looks at what the application sent in that turn,
+and junk datagrams make up what fell under the floor. The junk is a random
+payload of 96 to 640 bytes framed as an IPv4 packet with a wrong header
+checksum, so the far end's IP layer discards it (on a VPN) or the application
+ignores it (as a garbage datagram, on a UDP proxy). It goes through the
+session's own encoding -- the same FEC, the same path choice, the same
+obfuscation and look -- so on the wire it is another datagram of the session,
+not a distinguishable filler.
+
+The floor is a minimum, not a ceiling: junk counts as application traffic for
+the rate, so heavy application traffic needs no junk on top of it. Measured on
+a loopback session at `-pad 200K` with the application silent: about 25 KB a
+second of junk on the wire, held for the session's whole life
+(`TestPaddingLoopHoldsFloor`).
+
+What it does not do is imitate a particular application's volume profile: the
+floor is yours to choose, and an observer who knows the floor can still tell a
+tunnel idling at exactly 200K from whatever you set it to. It removes the
+silence and the on/off pattern, not the session.
+
 ## The QUIC look
 
 *Options: `-look quic`, `-look-name NAME` (the client). A server needs none; `-look-site HOST:PORT` gives it a site of its own. In yamabiko: `look`, `look-name`; in a share link, `look=quic&sni=NAME`.*
@@ -752,7 +816,8 @@ a site. It stands in the obfuscation's place (a tunnel has one or the other),
 and it is for the UDP transport.
 
 **The handshake.** The client's first flight is a browser's, byte for byte in
-its shape: a TLS ClientHello taken from a capture of Chrome, in QUIC Initial
+its shape: a TLS ClientHello taken from the library of captures of Chrome-family
+browsers, in QUIC Initial
 packets, two datagrams of 1250 bytes, asking for the site named by
 `-look-name`. Two of its fields are large and random-looking in a browser too,
 and those carry tsubasa's handshake: the post-quantum key share holds the
@@ -884,25 +949,31 @@ only for the process lifetime. The built-in gateway setup is not available on
 Windows; use a Linux landing or configure Windows forwarding/NAT separately.
 
 ```sh
-# landing (becomes the internet egress; -streams is for yamabiko clients, whose TCP then goes as streams)
+# landing (becomes the internet egress; -streams lets clients end TCP there, so
+# their TCP then goes as streams -- yamabiko's, or a tsubasa-tun client's with -streams)
 TSUBASA_PASSWORD=… tsubasa-tun -mode server -tun-addr 10.9.0.1/24 -gateway -streams -multi
-# origin (routes its traffic out the landing)
+# origin (routes its traffic out the landing; -streams ends TCP at this machine
+# and carries it across as streams, which needs -streams at the server)
 TSUBASA_PASSWORD=… tsubasa-tun -mode client -tun-addr 10.9.0.2/24 \
-    -server landing.example:15300 -routes 0.0.0.0/0 -obfs
+    -server landing.example:15300 -routes 0.0.0.0/0 -obfs -streams
 ```
 
 **Several clients.** `-multi` serves many clients over the one TUN, routing each
-reply by its inner destination address. With one shared password that is only
-safe among clients that trust each other: the server cannot tell them apart, so
-a client that sends a single packet from another's inner address receives that
-client's replies from then on. `-peers FILE` closes this: the file gives each
+reply by its inner destination address. With one shared password the server
+cannot tell its clients apart, so an inner address stays with the session that
+holds it only while that session answers the server's questions: a client that
+sends a single packet from another's inner address does not receive that
+client's replies while she is there, but once she is silent — her client gone
+or not answering — the address follows whichever of them sends from it next.
+`-peers FILE` closes this for good: the file gives each
 client a password of its own and the inner addresses it may send from
 (`deploy/peers.toml.example`), the server learns from the handshake which client
 it is talking to, and it takes packets from a client only from its own
 addresses and from nobody else from them. Clients change nothing but their
 password. The shared password may then be left out, and only the listed clients
 are served; given as well, it keeps working for addresses nobody is bound to.
-Checked with real TUN devices in network namespaces: under a shared password
+Checked with real TUN devices in network namespaces (the shared-password
+result predates the address-follows-the-silent rule): under a shared password
 the second client connected from the first one's address and the first one's
 connections timed out from then on; under `-peers` the attempt failed, the
 first client was undisturbed, and the server logged who had tried which
@@ -970,6 +1041,35 @@ on the interface of that route, and on exit puts that and forwarding back as
 it found them. A server with no IPv6 route out says so, and the tunnel's
 IPv6 then ends at it.
 
+**DNS.** A client hijacks DNS by default: every UDP DNS query read from the TUN
+-- whatever resolver it was addressed to -- is forwarded to a resolver inside
+the tunnel, and the answer is given back to the application as if the resolver
+it asked had answered. That resolver is the server's own address in the tunnel
+(the first of the `-tun-addr` subnet) unless `-dns ADDRESS[:PORT]` names
+another; `-dns off` leaves DNS to the routes. The server answers on its own
+tunnel address with a forwarder to the server's own way out to resolution
+(`-dns-upstream ADDRESS[:PORT],...`, 9.9.9.9 and 223.5.5.5 unless given):
+queries never leave by the client's physical interface, and the resolver the
+application sees is one in the tunnel. Both protocols and both address families
+are hijacked. UDP queries, IPv4 and IPv6 alike, are answered as packets from the
+address the application asked; an IPv6 answer carries the IPv6 addresses the
+query had, with the checksum that family demands. TCP connections to port 53 end
+at the client: where the client ends TCP with a stack of its own (`-streams`),
+the stream is steered to the tunnel resolver and the server's forwarder answers
+it over TCP; where TCP goes on as a packet, the hijacker ends the connection
+itself -- answering the handshake for the resolver asked, giving the query to
+the resolver inside the tunnel, and turning the answer back into the stream the
+application expects, closed with a FIN. The hijacker matches answers by
+the query's DNS id, and a query whose answer never comes is retried by the
+application as it retries any. An identical query asked again within a second
+is not forwarded twice -- on one host the server's forwarder and the client's
+hijacker can otherwise fall into a loop, the forwarder's query to its upstream
+being routed back through the tunnel and hijacked again, which an unreachable
+upstream only keeps turning. The forwarder's default upstreams, 9.9.9.9 and
+223.5.5.5, are ones reached from behind the firewalls this tunnel is most often
+run behind, where 8.8.8.8's UDP is lost; a server with a weaker path out wants
+ones of its own.
+
 All the transport features compose: the VPN still dodges the window, calibrates,
 recovers loss with FEC, paces with `-cc`, and (with `-obfs`) obfuscates.
 
@@ -988,8 +1088,13 @@ it sees for congestion.
 With `-streams` on the server, a client that has a TCP/IP stack of its own
 ends each TCP connection where it begins, carries its bytes across the tunnel
 as a reliable stream, and the server opens the connection to the destination,
-resolving the name itself. yamabiko is such a client, in both of its modes;
-`tsubasa-tun` as a client is not, and goes on carrying packets. One layer
+resolving the name itself. yamabiko is such a client, in both of its modes; so
+is `tsubasa-tun` as a client started with `-streams`, which runs a gVisor stack
+of its own behind the TUN device: TCP the kernel begins ends there, crosses as a
+stream once the kernel's side of the connection is up, and UDP, ICMP and IPv6 go
+on as packets, as before. A server without `-streams` — or the moments between
+sessions — leaves everything to the packet path, and streams that were open go
+on across a re-handshake to the same server. One layer
 makes the bytes arrive whole, and it is the one that measures the path:
 
 - **Nothing is sent a second time.** The packets of a connection go out in
@@ -1396,7 +1501,8 @@ Give fake-TCP a look. A censor is known to block a TCP flow whose first data
 looks random, letting through those that begin as TLS or HTTP do, and the
 obfuscation alone opens a fake-TCP flow with random-looking bytes: a client
 warns of it at start. Under TCP headers the look opens the flow with a TLS
-ClientHello captured from Chrome 158 (`look = "tls"` in yamabiko, `-look quic` on the
+ClientHello drawn at random from the library of captures of Chrome-family
+browsers (Chrome 158 and the 159s of Chrome and Edge) (`look = "tls"` in yamabiko, `-look quic` on the
 commands); the TLS prefix of the obfuscation (`-obfs-prefix tls`) at least
 begins each segment as a TLS record does. A flow that is not a client's first offers the
 ticket of the last, and is answered without a certificate, as with a browser that comes
@@ -1448,7 +1554,9 @@ The shape is deliberately WireGuard-like: an ephemeral X25519 exchange gives
 forward secrecy, a pre-shared key (from your password) is mixed into the KDF
 for authentication and to resist a weak ephemeral RNG, and the data plane uses
 a per-direction key with a monotonic counter nonce and an 8128-packet sliding
-replay window.
+replay window. The handshake's formal review material — message-by-message
+breakdown, Noise mapping, and the weaknesses the audit found — is in
+[handshake-review.md](handshake-review.md).
 
 **The password becomes the key through Argon2id** (RFC 9106's second
 recommended parameters: three passes over 64 MiB, four lanes). The key
@@ -1557,7 +1665,12 @@ If you already know the window (e.g. from qbreak) and want to skip probing, pin
 it: `-calibrate=false -window 340-560` on **both** ends. For a lossy link, add
 `-fec` on **both** ends to recover loss without retransmits.
 
-Useful flags (all binaries): `-window auto|LO-HI|none` (LO-HI in IP total length),
+Useful flags (all binaries): `-profile lossy|censored|realtime|cheap` (a named
+preset of the flags below — lossy: FEC with HARQ and four paths; censored:
+obfuscation with a TLS prefix, autotuned, sessions left every so often;
+realtime: FEC without HARQ's late rebuilds, a short reorder hold, two paths;
+cheap: a loose FEC target, two paths, no reordering; flags given on the command
+line and a config file's keys win over it), `-window auto|LO-HI|none` (LO-HI in IP total length),
 `-mtu` (wire UDP payload ceiling, default 1452; 20 bytes less over IPv6, whose
 header is as much longer), `-policy auto|padup|split`, `-fec`
 (+`-fec-gen`/`-fec-min`/`-fec-target`/`-harq`), `-cc` (pacing at the path's rate, both ends), `-obfs` (outer obfuscation, the client) + `-obfs-prefix
@@ -1565,7 +1678,9 @@ none|tls` (the obfuscation prefix), `-look quic` (the QUIC look in its place,
 the client, with `-look-name`; `-look-site` on a server fixes the site strangers find), `-v` (verbose). Client/middle: `-calibrate`
 (default on), `-pmtu` (path-MTU discovery, default on). Client: `-server a,b,...`
 (multi-route), `-report <dur>` (scorecard), `-autotune <dur>`
-(tries the obfuscation's prefixes and keeps the one that loses less; needs `-obfs`), `-keepalive`, `-paths N`
+(tries the obfuscation's prefixes and keeps the one that loses less; needs `-obfs`), `-keepalive`, `-pad RATE`
+(cover traffic: keeps the session on the wire at a floor of RATE bits a second with junk the far end drops, against
+traffic analysis of timing and volume; see *Cover traffic*), `-paths N`
 (several flows of one session), `-hop <dur>` (a new session from fresh ports
 every so often; 15m under a look unless given). Client and server: `-transport udp|faketcp|auto`; a server
 may listen on a range of ports (`-listen :15300-15307`). Middle: `-next a,b,...`,
@@ -1573,14 +1688,17 @@ may listen on a range of ports (`-listen :15300-15307`). Middle: `-next a,b,...`
 `-paths`, `-keepalive`, `-hop` toward `-next`. Server/middle: `-idle`, `-workers N` (Linux multi-core
 receive via SO_REUSEPORT). `tsubasa-tun` (VPN mode): `-mode
 client|server`, `-tun`/`-tun-addr`, `-gateway`, `-multi`, `-peers FILE`,
-`-client-to-client` (server), `-routes` (client); `-streams`, `-tail-repair`,
+`-client-to-client` (server), `-routes` (client), `-dns` (client: the resolver
+in the tunnel that DNS queries are hijacked to; see *Several clients*),
+`-dns-upstream` (server); `-streams`, `-tail-repair`,
 `-max-rate` and `-conn-window` on a server; `-via` on a client and
 `-carry-listen` on a server for a session carried by a chain of relays;
 `-control ADDR` on a server for its control interface, and `-link HOST`, which
 prints what its clients paste.
 
 `-reorder` (default on) resequences the received inner stream: a missing packet
-is waited for `-reorder-hold` (40 ms) at the most, and until `-reorder-depth`
+is waited for `-reorder-hold` (40 ms by default, widened with the measured
+inbound loss up to 250 ms unless pinned; see *Reordering*) at the most, and until `-reorder-depth`
 (256) are held behind it. `-workers N` (Linux) fans the server's receive across
 cores via SO_REUSEPORT.
 
@@ -1664,8 +1782,8 @@ UDP. Internally:
   others keep them up. Several connections to one server at once, as `-paths` makes,
   are not a browser's either.
   The first answer in the name of a site the server has
-  not asked yet is shorter than the site's. The flight is a capture of one
-  browser version (Chrome 158) and ages with it. It needs a path that carries
+  not asked yet is shorter than the site's. The flight is drawn at random from
+  the library of captures of Chrome-family browsers and ages with them. It needs a path that carries
   datagrams of 1250 bytes: one whose size-dependent drops cover that length
   cannot open a session under the look, and the obfuscated wire, whose
   handshake is at most 297 bytes, is the one for it. And the reply's fields
@@ -1702,7 +1820,10 @@ UDP. Internally:
   times: a few percent. Sizing for `-fec-target` rather than the mean makes a lossy link
   dearer: at 8 % loss a generation carries six repairs rather than two, about
   +25 % wire bytes; loosen it (e.g. `-fec-target 0.01`) to trade residual loss
-  back for bandwidth. Repair symbols are as large as the biggest datagram they
+  back for bandwidth. Where loss arrives in runs the ask rises to the
+  generation-size cap — six repairs becoming the cap of sixteen at 8 % loss in
+  runs of six, roughly tripling the redundancy — and what the cap leaves, HARQ
+  closes. Repair symbols are as large as the biggest datagram they
   cover, and each goes as a datagram of its own when its generation closes.
   Pair FEC with `-cc` (or a self-pacing transport like WireGuard) rather than
   blasting unpaced.
@@ -1712,8 +1833,10 @@ UDP. Internally:
   can be as good as lost. A sender keeps each generation's sources for twice the
   receiver's deadline (800 ms by default, never more than 8 MiB) and spends at most
   half a repair per source it sends on answers.
-- **Streams carry TCP, for yamabiko.** UDP stays in packets unless asked
-  otherwise, and `tsubasa-tun` as a client opens none. The rate has not been
+- **Streams carry TCP.** UDP stays in packets unless asked
+  otherwise. A `tsubasa-tun` client opens streams only with `-streams` (and a
+  server that takes them), ending TCP at the client with a gVisor stack; without
+  that it carries packets, as before. The rate has not been
   tried on a real path that loses more than half its packets.
 - **The handshake crypto is not formally analysed, and nobody outside the
   project has reviewed it.** It reuses vetted primitives but the choreography

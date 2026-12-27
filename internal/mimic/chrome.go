@@ -4,45 +4,83 @@ package mimic
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
+	"io/fs"
 	mrand "math/rand/v2"
 	"sync"
 )
 
-// The browser a handshake of this build takes after: Chrome 158, as recorded
-// by cmd/hellocap. The ClientHello is the template; the transport parameters
-// are made for each connection the way that browser makes them.
+// The browsers a handshake of this build takes after, as recorded by
+// cmd/hellocap: a library of captured ClientHellos in chrome/, Chrome 158 and
+// the 159s of Chrome and Edge. ChromeQUIC and ChromeTLS draw one of the
+// library at random for every call, so that successive sessions do not share
+// one fixed ClientHello skeleton; what Build then draws afresh per connection
+// (random, key shares, server name, QUIC parameters, ECH payload, extension
+// order, GREASE values) is what makes each hello its own.
 
-//go:embed chrome/quic_clienthello_158.hex
-var chromeQUICHelloHex []byte
+//go:embed chrome/quic_clienthello_*.hex
+var chromeQUICHellos embed.FS
 
-var chromeQUIC = sync.OnceValues(func() (*Template, error) {
-	raw, err := hex.DecodeString(string(bytes.TrimSpace(chromeQUICHelloHex)))
+var chromeQUICLibrary = sync.OnceValues(func() ([]*Template, error) {
+	return templatesIn(chromeQUICHellos, "chrome/quic_clienthello_*.hex")
+})
+
+// ChromeQUIC is one capture of a Chrome-family browser's QUIC ClientHello,
+// drawn from the library at random.
+func ChromeQUIC() (*Template, error) { return drawTemplate(chromeQUICLibrary) }
+
+//go:embed chrome/tls_clienthello_*.hex
+var chromeTLSHellos embed.FS
+
+var chromeTLSLibrary = sync.OnceValues(func() ([]*Template, error) {
+	return templatesIn(chromeTLSHellos, "chrome/tls_clienthello_*.hex")
+})
+
+// ChromeTLS is one capture of the ClientHello a Chrome-family browser sends
+// over TCP, drawn from the library at random. Unlike the QUIC ones it carries
+// the browser's reserved values, which Build draws afresh.
+func ChromeTLS() (*Template, error) { return drawTemplate(chromeTLSLibrary) }
+
+// templatesIn reads every capture in f matching pattern, hex on one line, into
+// a template each. The parses are kept by the callers, which draw from them.
+func templatesIn(f embed.FS, pattern string) ([]*Template, error) {
+	names, err := fs.Glob(f, pattern)
 	if err != nil {
 		return nil, err
 	}
-	return NewTemplate(raw)
-})
+	if len(names) == 0 {
+		return nil, fmt.Errorf("mimic: no ClientHello captures match %s", pattern)
+	}
+	out := make([]*Template, 0, len(names))
+	for _, name := range names {
+		hexed, err := f.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := hex.DecodeString(string(bytes.TrimSpace(hexed)))
+		if err != nil {
+			return nil, fmt.Errorf("mimic: %s: %w", name, err)
+		}
+		t, err := NewTemplate(raw)
+		if err != nil {
+			return nil, fmt.Errorf("mimic: %s: %w", name, err)
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
 
-// ChromeQUIC is the template of Chrome's QUIC ClientHello.
-func ChromeQUIC() (*Template, error) { return chromeQUIC() }
-
-//go:embed chrome/tls_clienthello_158.hex
-var chromeTLSHelloHex []byte
-
-var chromeTLS = sync.OnceValues(func() (*Template, error) {
-	raw, err := hex.DecodeString(string(bytes.TrimSpace(chromeTLSHelloHex)))
+// drawTemplate picks one of a library's templates at random.
+func drawTemplate(library func() ([]*Template, error)) (*Template, error) {
+	templates, err := library()
 	if err != nil {
 		return nil, err
 	}
-	return NewTemplate(raw)
-})
-
-// ChromeTLS is the template of the ClientHello Chrome sends over TCP. Unlike the
-// QUIC one it carries the browser's reserved values, which Build draws afresh.
-func ChromeTLS() (*Template, error) { return chromeTLS() }
+	return templates[mrand.IntN(len(templates))], nil
+}
 
 // chromeParams are the transport parameters Chrome sends that are the same in
 // every connection: each an id and a value, as in all twelve captures.

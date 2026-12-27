@@ -48,14 +48,20 @@ func newPeerHub(t *testing.T, ctx context.Context, cfg Config) *peerHub {
 	return &peerHub{t: t, ctx: ctx, addr: srv.LocalAddr().(*net.UDPAddr), cfg: cfg, logs: logs}
 }
 
-// client connects under psk and returns its application socket.
-func (h *peerHub) client(psk []byte) *net.UDPConn {
+// client connects under psk on the hub's context and returns its application
+// socket.
+func (h *peerHub) client(psk []byte) *net.UDPConn { return h.clientCtx(h.ctx, psk) }
+
+// clientCtx connects a client under psk on a context of its own -- cancelling
+// it kills just that client, leaving the hub and its other clients up -- and
+// returns its application socket.
+func (h *peerHub) clientCtx(ctx context.Context, psk []byte) *net.UDPConn {
 	h.t.Helper()
 	cfg := h.cfg
 	cfg.PSK, cfg.Peers, cfg.Logger = psk, nil, nil
 	local := udpListen(h.t)
 	h.t.Cleanup(func() { local.Close() })
-	if err := NewClient(local, h.addr, cfg, 0).Start(h.ctx); err != nil {
+	if err := NewClient(local, h.addr, cfg, 0).Start(ctx); err != nil {
 		h.t.Fatal(err)
 	}
 	app, err := net.DialUDP("udp", nil, local.LocalAddr().(*net.UDPAddr))
@@ -97,8 +103,10 @@ func peerHubConfig(obfsOn bool) (cfg Config, alice, bob []byte) {
 }
 
 // With a key of its own and its inner address bound to it, a client keeps its
-// replies. Under one shared key, a single packet sent from another client's
-// address moved every later reply for that address to the sender, for good.
+// replies for good. Under one shared key the address stays with the session
+// that holds it while she answers, then follows the next sender from it
+// (TestSharedKeyHubKeepsAnAddressWithItsLiveHolder); a peer's binding keeps it
+// through that.
 func TestPeerCannotTakeAnothersInnerAddress(t *testing.T) {
 	for _, obfsOn := range []bool{false, true} {
 		name := "plain"
@@ -203,6 +211,58 @@ func TestSharedKeyCannotUseAPeersAddress(t *testing.T) {
 	sendInner(t, alice, "10.9.0.2", "alice-2")
 	if got := recvInner(alice, 2*time.Second); got != "alice-2" {
 		t.Fatalf("alice, after the attempt, received %q", got)
+	}
+}
+
+// Under one shared key, an inner address stays with the session that holds it
+// while she is alive: another client's packet from that address reaches her,
+// not the sender. Once her client is gone, the address follows the next sender
+// from it.
+func TestSharedKeyHubKeepsAnAddressWithItsLiveHolder(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cfg, _, _ := peerHubConfig(false)
+	cfg.PSK = crypto.DerivePSK("the shared key, long enough")
+	cfg.Peers = nil
+	h := newPeerHub(t, ctx, cfg)
+	aliceCtx, cancelAlice := context.WithCancel(ctx)
+	alice := h.clientCtx(aliceCtx, cfg.PSK)
+	bob := h.client(cfg.PSK)
+
+	sendInner(t, alice, "10.9.0.2", "alice-1")
+	if got := recvInner(alice, 2*time.Second); got != "alice-1" {
+		t.Fatalf("alice, from her own address, received %q", got)
+	}
+
+	// Bob sends from alice's address while she is alive: the reply for that
+	// address goes to her, and bob's own packet draws nothing back.
+	sendInner(t, bob, "10.9.0.2", "bob-as-alice")
+	if got := recvInner(alice, 2*time.Second); got != "bob-as-alice" {
+		t.Fatalf("the reply to bob's packet from her address reached alice as %q", got)
+	}
+	if got := recvInner(bob, 300*time.Millisecond); got != "" {
+		t.Fatalf("bob received %q for his own packet from alice's address", got)
+	}
+	sendInner(t, alice, "10.9.0.2", "alice-2")
+	if got := recvInner(alice, 2*time.Second); got != "alice-2" {
+		t.Fatalf("alice, after the attempt, received %q", got)
+	}
+
+	// Alice's client dies. Once the server knows she is gone (her link goes
+	// silent when its probes go unanswered), the address follows bob's next
+	// packet from it.
+	cancelAlice()
+	deadline := time.Now().Add(30 * time.Second)
+	took := false
+	for time.Now().Before(deadline) {
+		sendInner(t, bob, "10.9.0.2", "bob-as-alice")
+		if got := recvInner(bob, 400*time.Millisecond); got == "bob-as-alice" {
+			took = true
+			break
+		}
+	}
+	if !took {
+		t.Fatal("the address never followed bob after alice's client died")
 	}
 }
 

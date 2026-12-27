@@ -1305,6 +1305,18 @@ func (l *Link) InboundLossSample() (loss float64, symbols int) {
 	return l.dec.LossSample()
 }
 
+// InboundBurst is the mean length of the inbound path's loss runs, and how
+// many lost symbols it rests on (0, 0: no loss seen yet). Losses that come in
+// runs make a generation fail together -- its repairs go down with its sources
+// -- which redundancy sized for independent loss undercounts; sizing for the
+// runs is fec.ResidualLossBurst's.
+func (l *Link) InboundBurst() (meanRun float64, losses uint64) {
+	if l.dec == nil {
+		return 0, 0
+	}
+	return l.dec.BurstSample()
+}
+
 // SymbolsArrived counts the peer's sources and repairs that have arrived. It
 // only grows: an end that reads the same count twice has had nothing arrive
 // in between that a report on its inbound loss could be about.

@@ -137,6 +137,59 @@ func TestHubUpstreamWritesToDevice(t *testing.T) {
 	}
 }
 
+// fakeHolder is a session the hub can ask: silent says it did not answer when
+// asked whether it is there (link.Silent), and doubts counts the asks.
+type fakeHolder struct {
+	silent bool
+	doubts int
+}
+
+func (f *fakeHolder) gone() bool { return f.silent }
+func (f *fakeHolder) doubt()     { f.doubts++ }
+
+// TestHubReclaimWaitsForALiveHolder proves reclaim gives an inner address to a
+// sender only once the holder that has it is gone or was never a holder: a live
+// holder is asked and keeps the address, a gone one loses it to the next sender,
+// and a non-holder token loses it at once.
+func TestHubReclaimWaitsForALiveHolder(t *testing.T) {
+	h := newTunHub(nil)
+	ip := netip.MustParseAddr("10.9.0.2")
+	alice := &fakeHolder{}
+	h.register(ip, alice, func([]byte) {})
+
+	// bob sends from the address: alice is alive, asked, and keeps it.
+	h.reclaim(ip, "bob", func([]byte) {})
+	h.mu.RLock()
+	r := h.byIP[ip]
+	h.mu.RUnlock()
+	if r.owner != alice {
+		t.Fatal("reclaim took the address from a live holder")
+	}
+	if alice.doubts != 1 {
+		t.Errorf("live holder asked %d times, want 1", alice.doubts)
+	}
+
+	// alice goes silent: the next sender takes the address over.
+	alice.silent = true
+	h.reclaim(ip, "bob", func([]byte) {})
+	h.mu.RLock()
+	r = h.byIP[ip]
+	h.mu.RUnlock()
+	if r.owner != "bob" {
+		t.Fatalf("owner after alice went silent is %v, want bob", r.owner)
+	}
+
+	// A non-holder owner (a plain token) hands over at once.
+	h.register(ip, "carol", func([]byte) {})
+	h.reclaim(ip, "dave", func([]byte) {})
+	h.mu.RLock()
+	r = h.byIP[ip]
+	h.mu.RUnlock()
+	if r.owner != "dave" {
+		t.Fatalf("non-holder owner kept the address: %v", r.owner)
+	}
+}
+
 // TestHubUnregisterOwnerChecked proves a stale session's unregister does not
 // delete a route a newer session re-homed onto the same inner IP — the dual
 // UDP+fake-TCP transport=auto switch case.

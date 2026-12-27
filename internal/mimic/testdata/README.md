@@ -5,23 +5,27 @@ recorded from a real browser on a local port by `cmd/hellocap`, which starts a
 headless browser in a throwaway profile pointed at the recorder; no traffic
 leaves the machine, and the host names are documentation names.
 
-- `../chrome/quic_clienthello_158.hex` — one reassembled TLS ClientHello from
-  Chrome 158's QUIC Initial to `a.example`. Hex, one line. It is the template
-  handshakes are built from, so it is compiled into the package, and lives
-  beside the code instead of here.
+- `../chrome/` — the template library: the reassembled ClientHellos handshakes
+  are built from, hex one line each, compiled into the package, so they live
+  beside the code instead of here. `quic_clienthello_158.hex` (Chrome 158's
+  QUIC Initial to `a.example`), `quic_clienthello_159_chrome_a/b/c.hex` and
+  `quic_clienthello_159_edge_a/b.hex` (Chrome 159.0.8154.113 and Edge
+  159.0.4402.78, captured 2026-12-27), and the same three browsers over TCP as
+  `tls_clienthello_158.hex`, `tls_clienthello_159_chrome_a/b/c.hex` and
+  `tls_clienthello_159_edge_a/b.hex`. `ChromeQUIC` and `ChromeTLS` draw one of
+  the library at random for every call, so successive sessions do not share
+  one fixed skeleton.
 - `chrome158_quic_initial_flight.hex` — the two datagrams of that connection's
   first flight as they were on the wire, one a line.
 - `chrome158_quic_transport_params.hex` — the quic_transport_parameters of
   twelve connections, one a line: what the generator of them is checked
   against.
 
-- `../chrome/tls_clienthello_158.hex` — one TLS ClientHello from Chrome 158
-  over TCP, to `a.example`: the template of the handshake over TCP, compiled in
-  like the QUIC one.
 - `chrome158_tls_clienthellos.hex` — sixteen more of those, one a line, to
   three names and with each of the four lengths the browser's placeholder for
   Encrypted Client Hello takes. The template must give each of them back byte
-  for byte when it is handed that hello's own values.
+  for byte when it is handed that hello's own values;
+  `TestChrome158TLSTemplateReplaysCaptures` checks it.
 
 Re-capture when the browser changes what it sends (its fingerprint shifts about
 once a year):

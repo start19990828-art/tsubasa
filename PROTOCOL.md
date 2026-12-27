@@ -59,6 +59,10 @@ HKDF below is HKDF-SHA256 (RFC 5869), `Extract(salt, ikm)` and
 
 ## 3. The handshake
 
+A formal breakdown of this handshake — its Noise mapping, security
+properties, ML-KEM hybrid boundaries, and the weaknesses found in auditing
+the implementation — is in [docs/handshake-review.md](docs/handshake-review.md).
+
 Two datagrams, each from 128 to 280 bytes long, the length drawn afresh for
 each. The range is deliberate: on the paths this protocol was written for,
 datagrams of some lengths are dropped, and 280 bytes, with the 17 of the

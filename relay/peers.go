@@ -19,12 +19,14 @@ import (
 
 // Peer is a credential of its own for one client of a server, beside or instead
 // of the shared Config.PSK. A server that serves several clients over one TUN
-// (hub mode) routes replies by inner address, and with only a shared key any
-// client can send from another's address and so take over its replies -- one
-// packet does it, for good. A peer's key says who the client is, and AllowedIPs
-// which inner addresses are its own: the server takes inner packets from a peer
-// only from those addresses, and from nobody else from them. Clients need no
-// change; each simply uses its own password.
+// (hub mode) routes replies by inner address. With only a shared key the server
+// cannot tell its clients apart: an inner address stays with the session that
+// holds it while that session answers, but then follows whichever of them sends
+// from it next, and any client can send from another's address while she is
+// silent. A peer's key says who the client is, and AllowedIPs which inner
+// addresses are its own: the server takes inner packets from a peer only from
+// those addresses, and from nobody else from them. Clients need no change;
+// each simply uses its own password.
 type Peer struct {
 	// Name identifies the client in logs. Peers with the same name are the same
 	// client under more than one key, and may hold the same addresses.

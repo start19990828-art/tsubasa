@@ -396,6 +396,90 @@ func RepairsFor(p float64, k int, target float64, minR, maxR int) int {
 	return lo
 }
 
+// ResidualLossBurst is ResidualLoss for a path whose losses come in runs. The
+// n = k+r symbols of a generation are erased by a two-state Markov chain
+// calibrated to the same mean loss p and a mean run length of runLen: a run of
+// lost symbols lasts runLen symbols on average, and P(erased|erased) =
+// 1-1/runLen keeps it going while P(erased|not) starts a new one. A burst
+// landing inside a generation takes its whole span at once -- the repairs go
+// down with the sources they were to save -- which the independent model's
+// binomial tail badly undercounts: on the measured real paths losses came in
+// runs up to six times as often as independent loss would give, and up to 14
+// datagrams long. The residual keeps ResidualLoss's convention: the expected
+// lost symbols over the generation's n, counting a generation's erasures beyond
+// its r repairs as lost. runLen <= 1 is independent loss and gives ResidualLoss
+// exactly.
+func ResidualLossBurst(p, runLen float64, k, r int) float64 {
+	if k <= 0 || p <= 0 {
+		return 0
+	}
+	if r < 0 {
+		r = 0
+	}
+	if p >= 1 {
+		return 1
+	}
+	if runLen <= 1 {
+		return ResidualLoss(p, k, r)
+	}
+	n := k + r
+	a := 1 - 1/runLen          // P(erased | erased): keeps a run going
+	b := p * (1 - a) / (1 - p) // P(erased | not erased): starts one
+	if b > 1 {
+		b = 1
+	}
+	// DP over the chain's state -- whether the last symbol was erased -- and the
+	// erasures counted so far, started at the chain's stationary distribution,
+	// which the calibration makes mean p. e[j] is the last symbol erased with j
+	// erasures; nn[j] the last not. An erased symbol moves j to j+1; a clean one
+	// leaves it, and closes a run.
+	e, nn := make([]float64, n+1), make([]float64, n+1)
+	e[0], nn[0] = p, 1-p
+	ne, nne := make([]float64, n+1), make([]float64, n+1)
+	for step := 0; step < n; step++ {
+		top := min(step+1, n)
+		for j := 0; j <= top; j++ {
+			nne[j] = e[j]*(1-a) + nn[j]*(1-b)
+			if j >= 1 {
+				ne[j] = e[j-1]*a + nn[j-1]*b
+			} else {
+				ne[0] = 0
+			}
+		}
+		e, ne = ne, e
+		nn, nne = nne, nn
+	}
+	s := 0.0
+	for j := r + 1; j <= n; j++ {
+		s += (e[j] + nn[j]) * float64(j)
+	}
+	return s / float64(n)
+}
+
+// RepairsForBurst is RepairsFor for losses that come in runs of about runLen
+// symbols (see ResidualLossBurst).
+func RepairsForBurst(p, runLen float64, k int, target float64, minR, maxR int) int {
+	if maxR < 0 {
+		maxR = 0
+	}
+	if minR > maxR {
+		minR = maxR
+	}
+	if minR < 0 {
+		minR = 0
+	}
+	lo, hi := minR, maxR
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		if ResidualLossBurst(p, runLen, k, mid) <= target {
+			hi = mid
+		} else {
+			lo = mid + 1
+		}
+	}
+	return lo
+}
+
 // ---- Decoder --------------------------------------------------------------
 
 // Decoder reconstructs lost source datagrams from the repairs of each
@@ -421,10 +505,21 @@ type Decoder struct {
 	lossExp, lossRcv int
 	avgK, avgK2      float64 // running means of the peer's generation size and of its square, learned from repairs
 
+	// How losses arrive on the inbound path: in runs, not singly. burstLost
+	// and burstRuns count lost symbols and the runs they came in (rolling,
+	// halved with the loss counters); tailRun/tailGen carry a run left open at
+	// the end of the last finalized generation, so a run crossing a generation
+	// boundary -- consecutive ids are consecutive on the wire -- counts once.
+	burstLost, burstRuns uint64
+	tailRun              int
+	tailGen              uint32
+	tailValid            bool
+
 	rebuilt []*genState // rebuilt from repairs and not yet counted, oldest first
 }
 
 type genState struct {
+	gen       uint32 // the generation's id
 	k, e      int
 	known     bool                // k/e learned (from any repair)
 	have      map[int][]byte      // received source payloads, by index
@@ -505,6 +600,11 @@ func (d *Decoder) finalize(gs *genState) {
 			}
 			d.lossExp += charge // lost-repair generation
 			d.lossRcv += gs.arrived
+			if lost := charge - gs.arrived; lost > 0 {
+				// A generation whose repair was lost with its sources went as one
+				// run of everything that did not arrive.
+				d.noteRunLocked(gs.gen, lost)
+			}
 			d.decayLocked()
 		}
 		d.lmu.Unlock()
@@ -514,8 +614,84 @@ func (d *Decoder) finalize(gs *genState) {
 	d.lmu.Lock()
 	d.lossExp += gs.k
 	d.lossRcv += min(gs.arrived, gs.k)
+	d.noteRunsLocked(gs)
 	d.decayLocked()
 	d.lmu.Unlock()
+}
+
+// noteRunsLocked folds one finalized generation's missing indices into the
+// burst statistics: maximal runs of consecutive lost symbols, a run left open
+// at the end of the previous generation (consecutive ids: consecutive on the
+// wire) merged with this one's head. Caller holds lmu.
+func (d *Decoder) noteRunsLocked(gs *genState) {
+	k := gs.k
+	if k <= 0 {
+		return
+	}
+	missing := func(i int) bool {
+		w := i / 64
+		return w >= len(gs.seen) || gs.seen[w]&(1<<(uint(i)%64)) == 0
+	}
+	// A run left open at the end of the previous generation continues into this
+	// one when the ids are consecutive; a chain that broke ends and counts it.
+	// Each run is counted once, when it closes: at an arrived symbol, or at a
+	// broken chain. One still open at the end carries into the next generation.
+	cur := 0
+	if d.tailValid && d.tailRun > 0 {
+		if d.tailGen+1 == gs.gen {
+			cur = d.tailRun
+		} else {
+			d.burstRuns++
+			d.burstLost += uint64(d.tailRun)
+		}
+	}
+	for i := 0; i < k; {
+		if missing(i) {
+			start := i
+			for i < k && missing(i) {
+				i++
+			}
+			cur += i - start // the segment, extending the open run or starting one
+		} else {
+			if cur > 0 {
+				d.burstRuns++
+				d.burstLost += uint64(cur)
+				cur = 0
+			}
+			i++
+		}
+	}
+	d.tailRun, d.tailGen, d.tailValid = cur, gs.gen, true
+}
+
+// noteRunLocked folds a whole generation's loss (its repair never arrived, so
+// its indices are unknown) as one run of lost symbols. Caller holds lmu.
+func (d *Decoder) noteRunLocked(gen uint32, lost int) {
+	cur := 0
+	if d.tailValid && d.tailRun > 0 {
+		if d.tailGen+1 == gen {
+			cur = d.tailRun
+		} else {
+			d.burstRuns++
+			d.burstLost += uint64(d.tailRun)
+		}
+	}
+	cur += lost // the whole generation went as one run with what preceded it
+	d.tailRun, d.tailGen, d.tailValid = cur, gen, true
+}
+
+// BurstSample is the mean length of the inbound path's loss runs, and how many
+// lost symbols the measurement rests on (0, 0: no loss seen yet). Losses that
+// come in runs make a generation fail together -- the repairs go down with the
+// sources -- which redundancy sized for independent loss undercounts; sizing
+// for the runs is ResidualLossBurst's.
+func (d *Decoder) BurstSample() (meanRun float64, losses uint64) {
+	d.lmu.Lock()
+	defer d.lmu.Unlock()
+	if d.burstRuns == 0 {
+		return 0, 0
+	}
+	return float64(d.burstLost) / float64(d.burstRuns), d.burstLost
 }
 
 // Loss returns a rolling estimate (0..1) of the fraction of source datagrams
@@ -578,6 +754,8 @@ func (d *Decoder) decayLocked() {
 	if d.lossExp > 4096 {
 		d.lossExp /= 2
 		d.lossRcv /= 2
+		d.burstLost /= 2
+		d.burstRuns /= 2
 	}
 }
 
@@ -677,7 +855,7 @@ func (d *Decoder) gen(g uint32) *genState {
 	}
 	now := d.now()
 	gs := &genState{
-		have: make(map[int][]byte), repairIDs: make(map[uint32]struct{}),
+		gen: g, have: make(map[int][]byte), repairIDs: make(map[uint32]struct{}),
 		delivered: make(map[int]bool), opened: now, last: now,
 	}
 	d.gens[g] = gs

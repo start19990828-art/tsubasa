@@ -65,7 +65,7 @@ func main() {
 	obfsPrefix := flag.String("obfs-prefix", "none", "obfs prefix for this node's egress: none|tls (peers decode either, so it need NOT match)")
 	paths := flag.Int("paths", 1, "towards the next hop: sockets to open to the server, each a path of the one session with a source port of its own. Routers send different source ports over different links, which lose differently: each end measures every path and sends on those that lose least. 1 = one path")
 	reorder := flag.Bool("reorder", true, "resequence received DATA on both segments so path reordering does not false-trigger retransmits in an inner TCP tunnel")
-	reorderHold := flag.Duration("reorder-hold", 0, "how long the receiver waits for a missing datagram before giving it up and passing on what is held behind it (0 = the default, 40ms)")
+	reorderHold := flag.Duration("reorder-hold", 0, "how long the receiver waits for a missing datagram before giving it up and passing on what is held behind it (0 = adaptive: the default 40ms on a clean path, widened with the measured inbound loss, up to 250ms)")
 	reorderDepth := flag.Int("reorder-depth", 0, "how many datagrams ahead of a missing one the receiver holds before giving it up without waiting longer (0 = the default, 256; made a power of two)")
 	mtu := flag.Int("mtu", 1452, "max UDP payload to put on the wire (avoid IP fragmentation)")
 	policy := flag.String("policy", "auto", "reshaping policy: auto|padup|split")
@@ -74,6 +74,7 @@ func main() {
 	password := flag.String("password", "", "downstream PSK password (prefer TSUBASA_PASSWORD env)")
 	upPassword := flag.String("up-password", "", "upstream PSK password toward -next (prefer TSUBASA_UP_PASSWORD env; defaults to downstream password)")
 	verbose := flag.Bool("v", false, "verbose logging")
+	profile := flag.String("profile", "", "named preset of the common flags for this program's job: lossy (FEC with HARQ, 4 paths toward the next hop, reordering), censored (obfuscation with a TLS prefix, sessions left every so often toward the next hop), realtime (FEC without HARQ's late rebuilds, a short reorder hold, 2 paths), cheap (loose FEC target, 2 paths, no reordering). Flags given here and a config file's keys win; a profile sets only what was left alone")
 	showVersion := flag.Bool("version", false, "print the version and the wire protocol it speaks, and exit")
 	flag.Parse()
 	if *showVersion {
@@ -81,6 +82,7 @@ func main() {
 		return
 	}
 
+	before := relay.FlagValues(flag.CommandLine)
 	if *cfgPath != "" {
 		d, err := conf.ParseFile(*cfgPath)
 		if err != nil {
@@ -89,6 +91,9 @@ func main() {
 		if err := conf.ApplyToFlags(flag.CommandLine, d, func(f string, a ...any) { log.Printf("tsubasa-middle: config: "+f, a...) }); err != nil {
 			log.Fatalf("tsubasa-middle: %v", err)
 		}
+	}
+	if err := relay.ApplyProfile(flag.CommandLine, *profile, relay.ChangedFlags(before, flag.CommandLine)); err != nil {
+		log.Fatalf("tsubasa-middle: %v", err)
 	}
 
 	if *next == "" {

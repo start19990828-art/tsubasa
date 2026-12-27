@@ -155,6 +155,12 @@ type Config struct {
 	// routed into the TUN, IPv6 then fails at once and applications fall back to
 	// IPv4, where before it left by the physical interface, outside the tunnel.
 	BlockIPv6 bool
+	// DNS (Client, VPN) is the resolver inside the tunnel that UDP DNS queries
+	// are hijacked to (dns.go): every query read from the TUN for any resolver
+	// but this one is forwarded to it there, and answered to the application as
+	// if the resolver it asked had answered. Zero: off. The server's end is
+	// RunDNSForwarder, bound to the server's own TUN address.
+	DNS netip.AddrPort
 	// Streams (Server) takes reliable streams from clients and opens the TCP
 	// connections they ask for (crypto.CapStream). Off, the server does not
 	// announce it and clients carry TCP inside the tunnel as before.
@@ -191,6 +197,15 @@ type Config struct {
 	// each stream that is written faster than the path carries. 0 is the
 	// stream layer's own (8 MB).
 	StreamSendBuffer int
+	// PadRate (Client) is a floor of bytes a second, IP and UDP headers
+	// counted, that the session keeps on the wire whatever the application
+	// does: when what the application sends falls under it, junk datagrams
+	// make it up, so an observer sees a flow that is always there at a steady
+	// rate -- no silence to mark an idle tunnel, no burst to mark a transfer.
+	// The junk is dropped by the far end (a bad-checksum IPv4 packet on a VPN,
+	// garbage on a UDP proxy) and counts as application traffic for the rate.
+	// 0: no padding. See padding.go.
+	PadRate int64
 }
 
 // reorderDepth is how many sequence numbers past the packet it waits for the
@@ -202,9 +217,15 @@ func (c Config) reorderDepth() int {
 	return c.ReorderDepth
 }
 
+// defaultReorderHold is how long the reorder buffer waits for a missing packet
+// when the config leaves it to the default: above the FEC flush (25ms), so a
+// reconstruction fills the gap before it is skipped. On a lossy path the hold is
+// widened by what the path's measured inbound loss calls for (hold.go).
+const defaultReorderHold = 40 * time.Millisecond
+
 func (c Config) reorderHold() time.Duration {
 	if c.ReorderHold <= 0 {
-		return 40 * time.Millisecond // > FEC flush (25ms) so a reconstruction fills the gap before it is skipped
+		return defaultReorderHold
 	}
 	return c.ReorderHold
 }
@@ -365,13 +386,21 @@ func (f FECConfig) generationFor(k int) int {
 // single symbol. Nor does it take a thin sample at its word: when symbols > 0 the
 // loss is first raised to the top of its one-sided 95% Wilson interval over that
 // many symbols; symbols <= 0 takes the loss as given.
-func (f FECConfig) redundancyFor(loss float64, symbols, k, minR int) int {
+//
+// runLen is the mean length of the path's loss runs as measured inbound (0: not
+// measured, or losses come singly): on a path whose losses come in runs a burst
+// takes a generation's whole span at once, which the independent tail
+// undercounts, so the redundancy is sized for the runs (fec.ResidualLossBurst).
+func (f FECConfig) redundancyFor(loss float64, symbols, k, minR int, runLen float64) int {
 	if minR < 1 {
 		minR = 1
 	}
 	p := loss
 	if symbols > 0 {
 		p = wilsonUpper(loss, symbols, 1.645)
+	}
+	if runLen > 1 {
+		return fec.RepairsForBurst(p, runLen, f.generationFor(k), f.target(), minR, f.maxR())
 	}
 	return fec.RepairsFor(p, f.generationFor(k), f.target(), minR, f.maxR())
 }
@@ -574,6 +603,10 @@ type Server struct {
 
 	hub         *tunHub // multi-client VPN mode (NewMultiTunServer); nil for all others
 	hubExternal bool    // hub.run is driven by an orchestrator (dual UDP+TCP), not this Server
+	// sharedUp counts the sessions up under the shared key in hub mode, and
+	// sharedWarned says the operator has been told once what that costs them.
+	sharedUp     atomic.Int32
+	sharedWarned atomic.Bool
 	// single: one client, its sessions sharing one upstream (a TUN without
 	// -multi). The upstream has one reader, which sends what it reads to the
 	// current session: the newest one the client has sent on. A new session
@@ -1463,6 +1496,15 @@ func (s *Server) adopt(ctx context.Context, sess *crypto.Session, w worn, site s
 	} else {
 		s.cfg.logf("session %d up for %v -> %v", l.ID(), addr, s.upstream)
 	}
+	if s.hub != nil && w.key.name == "" {
+		// Two clients under the one password in hub mode: the server routes by
+		// inner address, and an address stays with the session that holds it
+		// while she answers, then follows whichever of them sends from it next.
+		// Say so once, where the operator will see it.
+		if n := s.sharedUp.Add(1); n >= 2 && s.sharedWarned.CompareAndSwap(false, true) {
+			s.cfg.notef("%d clients of this server share the one password: an inner address goes to whichever of them sends from it while the others are silent, and any of them can send from another's address in the meantime. Give each client a password of its own (-peers) to bind addresses to clients", n)
+		}
+	}
 	switch {
 	case s.single:
 		s.singleOnce.Do(func() { go s.pumpSingle(ctx, up) })
@@ -1946,6 +1988,8 @@ type Client struct {
 	reading *link.Link // the session pumpWire is inside a read of, or decoding from: drainOld waits it out on the replaced one (under mu)
 	readOn  sync.Cond  // told when that changes (of mu)
 
+	rb atomic.Pointer[reorder.Buffer] // the reorder buffer pumpWire resequences with, so tend can adapt its hold to the measured loss
+
 	strays strayLog // datagrams on the wire that did not authenticate
 
 	streamMu sync.Mutex
@@ -2149,6 +2193,9 @@ func (c *Client) Start(ctx context.Context) error {
 	}
 	if c.keepalive > 0 {
 		run(func() { c.keepaliveLoop(ctx) })
+	}
+	if c.cfg.PadRate > 0 {
+		run(func() { c.paddingLoop(ctx) })
 	}
 	if c.cfg.hop() > 0 {
 		run(func() { c.hopLoop(ctx) })
@@ -3397,6 +3444,7 @@ func (c *Client) pumpWire(ctx context.Context) {
 	if c.cfg.Reorder || c.cfg.paths() > 1 { // packets that took different paths arrive out of order
 		rb = reorder.New(0, c.cfg.reorderDepth(), c.cfg.reorderHold()) // tsubasa numbers each link's DATA from 0
 		rb.AcceptLate(lateWindow)
+		c.rb.Store(rb)
 	}
 	deliver := func(p []byte) {
 		if err := c.handUp(p); err != nil {

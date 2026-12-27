@@ -47,13 +47,19 @@ func (t *tunApp) ReadPacket() ([]byte, error) {
 func (t *tunApp) WakeRead() { _ = t.dev.SetReadDeadline(time.Now()) }
 
 // TunPacketIO is dev as a client's application side, as cfg has it: its
-// Router sees every packet, and with BlockIPv6 its IPv6 is refused there.
+// Router sees every packet, and with BlockIPv6 its IPv6 is refused there. With
+// DNS set, UDP DNS queries are hijacked to that resolver inside the tunnel
+// (dns.go).
 func TunPacketIO(dev *tun.Device, cfg Config) PacketIO {
 	app := newTunApp(dev, cfg)
+	var io PacketIO = app
 	if cfg.Router != nil {
-		return &routedApp{inner: app, r: cfg.Router}
+		io = &routedApp{inner: app, r: cfg.Router}
 	}
-	return app
+	if cfg.DNS.IsValid() {
+		io = newDNSApp(io, cfg.DNS, cfg.logf)
+	}
+	return io
 }
 
 // newTunApp is the TUN application side for cfg.
@@ -114,6 +120,36 @@ func NewTunClientVia(dev *tun.Device, relays []*net.UDPAddr, hop, cfg Config, ke
 // to NewClient -- only the application side differs.
 func NewTunClient(dev *tun.Device, servers []*net.UDPAddr, cfg Config, keepalive time.Duration) *Client {
 	return &Client{app: TunPacketIO(dev, cfg), servers: cloneServers(servers), cfg: cfg, keepalive: keepalive, obf: cfg.newObf(), silence: make(chan *link.Link, 1)}
+}
+
+// NewTunClientStacked is NewTunClient with a TCP/IP stack of its own (tunStack):
+// TCP the kernel begins ends at the client and crosses the tunnel as a stream
+// the server opens to the destination, while the session carries streams; UDP,
+// ICMP and IPv6 go on as packets, as in NewTunClient. A server without -streams
+// leaves everything to the packet path, and streams that were open go on across
+// a re-handshake to the same server.
+func NewTunClientStacked(dev *tun.Device, servers []*net.UDPAddr, cfg Config, keepalive time.Duration) *Client {
+	ts := newTunStack(dev, cfg)
+	var app PacketIO = ts
+	if cfg.DNS.IsValid() {
+		app = newDNSApp(app, cfg.DNS, cfg.logf)
+	}
+	c := &Client{app: app, servers: cloneServers(servers), cfg: cfg, keepalive: keepalive, obf: cfg.newObf(), silence: make(chan *link.Link, 1)}
+	ts.bind(c)
+	return c
+}
+
+// NewTunClientViaStacked is NewTunClientStacked for a client that reaches its
+// server through a chain of relays which carries its session.
+func NewTunClientViaStacked(dev *tun.Device, relays []*net.UDPAddr, hop, cfg Config, keepalive time.Duration) *Client {
+	ts := newTunStack(dev, cfg)
+	var app PacketIO = ts
+	if cfg.DNS.IsValid() {
+		app = newDNSApp(app, cfg.DNS, cfg.logf)
+	}
+	c := NewCarriedClientVia(app, relays, hop, cfg, keepalive)
+	ts.bind(c)
+	return c
 }
 
 // tunUpstream is the VPN-mode server upstream (an upConn): decoded client IP

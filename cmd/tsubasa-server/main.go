@@ -46,12 +46,13 @@ func main() {
 	obfsPrefix := flag.String("obfs-prefix", "none", "obfs prefix for this node's egress: none|tls (the client decodes either, so it need NOT match)")
 	transport := flag.String("transport", "udp", "wire transport: udp | faketcp | auto. faketcp carries the wire under TCP headers, for paths that discard UDP (Linux, root); auto listens on both UDP and faketcp.")
 	reorder := flag.Bool("reorder", true, "resequence received DATA so path reordering does not false-trigger retransmits in an inner TCP tunnel")
-	reorderHold := flag.Duration("reorder-hold", 0, "how long the receiver waits for a missing datagram before giving it up and passing on what is held behind it (0 = the default, 40ms)")
+	reorderHold := flag.Duration("reorder-hold", 0, "how long the receiver waits for a missing datagram before giving it up and passing on what is held behind it (0 = adaptive: the default 40ms on a clean path, widened with the measured inbound loss, up to 250ms)")
 	reorderDepth := flag.Int("reorder-depth", 0, "how many datagrams ahead of a missing one the receiver holds before giving it up without waiting longer (0 = the default, 256; made a power of two)")
 	workers := flag.Int("workers", 1, "parallel receive workers via SO_REUSEPORT for multi-core (Linux; 1 = single)")
 	idle := flag.Duration("idle", 2*time.Minute, "drop sessions idle longer than this")
 	password := flag.String("password", "", "PSK password (prefer TSUBASA_PASSWORD env)")
 	verbose := flag.Bool("v", false, "verbose logging")
+	profile := flag.String("profile", "", "named preset of the common flags for this program's job: lossy (FEC with HARQ, reordering), censored (obfuscation with a TLS prefix), realtime (FEC without HARQ's late rebuilds, a short reorder hold), cheap (loose FEC target, no reordering). Flags given here and a config file's keys win; a profile sets only what was left alone")
 	showVersion := flag.Bool("version", false, "print the version and the wire protocol it speaks, and exit")
 	flag.Parse()
 	if *showVersion {
@@ -59,6 +60,7 @@ func main() {
 		return
 	}
 
+	before := relay.FlagValues(flag.CommandLine)
 	if *cfgPath != "" {
 		d, err := conf.ParseFile(*cfgPath)
 		if err != nil {
@@ -67,6 +69,9 @@ func main() {
 		if err := conf.ApplyToFlags(flag.CommandLine, d, func(f string, a ...any) { log.Printf("tsubasa-server: config: "+f, a...) }); err != nil {
 			log.Fatalf("tsubasa-server: %v", err)
 		}
+	}
+	if err := relay.ApplyProfile(flag.CommandLine, *profile, relay.ChangedFlags(before, flag.CommandLine)); err != nil {
+		log.Fatalf("tsubasa-server: %v", err)
 	}
 
 	if *upstream == "" {
